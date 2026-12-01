@@ -95,6 +95,7 @@ fun PlaylistsScreen(
     val reorderSession by viewModel.reorderSession.collectAsStateWithLifecycle()
     val isSelectionMode by viewModel.isSelectionMode.collectAsStateWithLifecycle()
     val selectedIds by viewModel.selectedIds.collectAsStateWithLifecycle()
+    val exporting by viewModel.exporting.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
@@ -226,116 +227,121 @@ fun PlaylistsScreen(
         modifier = modifier.fillMaxSize(),
         contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = when {
-                            isReorderMode -> stringResource(R.string.playlist_reorder_hint)
-                            isSelectionMode -> stringResource(R.string.playlist_selected_count, selectedIds.size)
-                            else -> stringResource(R.string.nav_playlists)
-                        },
-                        style = if (isHeaderCompact) {
-                            MaterialTheme.typography.bodyMedium
-                        } else {
-                            MaterialTheme.typography.titleLarge
-                        },
-                        color = if (isHeaderCompact) {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        } else {
-                            Color.Unspecified
-                        },
-                        maxLines = 1,
-                    )
-                },
-                navigationIcon = {
-                    if (isReorderMode) {
-                        IconButton(onClick = viewModel::exitReorder) {
-                            Icon(
-                                imageVector = Icons.Filled.Close,
-                                contentDescription = stringResource(R.string.editor_cancel),
-                            )
-                        }
-                    } else if (isSelectionMode) {
-                        IconButton(onClick = viewModel::exitSelectionMode) {
-                            Icon(
-                                imageVector = Icons.Filled.Close,
-                                contentDescription = stringResource(R.string.editor_cancel),
-                            )
-                        }
-                    }
-                },
-                actions = {
-                    if (isReorderMode) {
-                        IconButton(onClick = viewModel::commitReorder) {
-                            Icon(
-                                imageVector = Icons.Filled.Check,
-                                contentDescription = stringResource(R.string.playlist_reorder_done),
-                            )
-                        }
-                    } else if (isSelectionMode) {
-                        TriStateCheckbox(
-                            state = SelectAll.state(playlists.map { it.id }, selectedIds),
-                            onClick = { viewModel.toggleSelectAll() },
-                            modifier = Modifier.semantics {
-                                contentDescription = selectAllLabel
+            Column {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = when {
+                                isReorderMode -> stringResource(R.string.playlist_reorder_hint)
+                                isSelectionMode -> stringResource(R.string.playlist_selected_count, selectedIds.size)
+                                else -> stringResource(R.string.nav_playlists)
                             },
+                            style = if (isHeaderCompact) {
+                                MaterialTheme.typography.bodyMedium
+                            } else {
+                                MaterialTheme.typography.titleLarge
+                            },
+                            color = if (isHeaderCompact) {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            } else {
+                                Color.Unspecified
+                            },
+                            maxLines = 1,
                         )
-                        IconButton(
-                            onClick = {
-                                requestExport(playlists.filter { it.id in selectedIds }.map { it.id })
-                            },
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.FileUpload,
-                                contentDescription = stringResource(R.string.playlist_menu_export),
-                            )
-                        }
-                        IconButton(onClick = { deleteSelectedTarget = true }) {
-                            Icon(
-                                imageVector = Icons.Filled.Delete,
-                                contentDescription = stringResource(R.string.action_delete_confirm),
-                            )
-                        }
-                    } else {
-                        Box {
-                            IconButton(onClick = { sortMenuOpen = true }) {
+                    },
+                    navigationIcon = {
+                        if (isReorderMode) {
+                            IconButton(onClick = viewModel::exitReorder) {
                                 Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.Sort,
-                                    contentDescription = stringResource(R.string.playlist_sort_menu),
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = stringResource(R.string.editor_cancel),
                                 )
                             }
-                            DropdownMenu(
-                                expanded = sortMenuOpen,
-                                onDismissRequest = { sortMenuOpen = false },
-                            ) {
-                                PlaylistListSort.entries.forEach { option ->
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(playlistListSortLabelRes(option))) },
-                                        onClick = {
-                                            sortMenuOpen = false
-                                            viewModel.setListSort(option)
-                                        },
-                                        leadingIcon = {
-                                            if (option == listSort) {
-                                                Icon(
-                                                    imageVector = Icons.Filled.Check,
-                                                    contentDescription = null,
-                                                )
-                                            }
-                                        },
-                                    )
-                                }
+                        } else if (isSelectionMode) {
+                            IconButton(onClick = viewModel::exitSelectionMode) {
+                                Icon(
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = stringResource(R.string.editor_cancel),
+                                )
                             }
                         }
-                        IconButton(onClick = { importPicker.launch(arrayOf("application/xspf+xml", "application/xml", "text/xml")) }) {
-                            Icon(
-                                imageVector = Icons.Filled.FileDownload,
-                                contentDescription = stringResource(R.string.playlist_import),
+                    },
+                    actions = {
+                        if (isReorderMode) {
+                            IconButton(onClick = viewModel::commitReorder) {
+                                Icon(
+                                    imageVector = Icons.Filled.Check,
+                                    contentDescription = stringResource(R.string.playlist_reorder_done),
+                                )
+                            }
+                        } else if (isSelectionMode) {
+                            TriStateCheckbox(
+                                state = SelectAll.state(playlists.map { it.id }, selectedIds),
+                                onClick = { viewModel.toggleSelectAll() },
+                                modifier = Modifier.semantics {
+                                    contentDescription = selectAllLabel
+                                },
                             )
+                            IconButton(
+                                onClick = {
+                                    requestExport(playlists.filter { it.id in selectedIds }.map { it.id })
+                                },
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.FileUpload,
+                                    contentDescription = stringResource(R.string.playlist_menu_export),
+                                )
+                            }
+                            IconButton(onClick = { deleteSelectedTarget = true }) {
+                                Icon(
+                                    imageVector = Icons.Filled.Delete,
+                                    contentDescription = stringResource(R.string.action_delete_confirm),
+                                )
+                            }
+                        } else {
+                            Box {
+                                IconButton(onClick = { sortMenuOpen = true }) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.Sort,
+                                        contentDescription = stringResource(R.string.playlist_sort_menu),
+                                    )
+                                }
+                                DropdownMenu(
+                                    expanded = sortMenuOpen,
+                                    onDismissRequest = { sortMenuOpen = false },
+                                ) {
+                                    PlaylistListSort.entries.forEach { option ->
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(playlistListSortLabelRes(option))) },
+                                            onClick = {
+                                                sortMenuOpen = false
+                                                viewModel.setListSort(option)
+                                            },
+                                            leadingIcon = {
+                                                if (option == listSort) {
+                                                    Icon(
+                                                        imageVector = Icons.Filled.Check,
+                                                        contentDescription = null,
+                                                    )
+                                                }
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                            IconButton(onClick = { importPicker.launch(arrayOf("application/xspf+xml", "application/xml", "text/xml")) }) {
+                                Icon(
+                                    imageVector = Icons.Filled.FileDownload,
+                                    contentDescription = stringResource(R.string.playlist_import),
+                                )
+                            }
                         }
-                    }
-                },
-            )
+                    },
+                )
+                if (exporting) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+            }
         },
         floatingActionButton = {
             if (!isReorderMode && !isSelectionMode) {

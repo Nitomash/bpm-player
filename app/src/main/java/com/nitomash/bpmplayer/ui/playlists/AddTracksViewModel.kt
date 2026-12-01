@@ -74,6 +74,9 @@ class AddTracksViewModel @Inject constructor(
     private val _saved = MutableSharedFlow<Unit>()
     val saved: SharedFlow<Unit> = _saved.asSharedFlow()
 
+    private val _saving = MutableStateFlow(false)
+    val saving: StateFlow<Boolean> = _saving.asStateFlow()
+
     val isPlaying: StateFlow<Boolean> = playbackSession.isPlaying
     val previewTrackId: StateFlow<Long?> = playbackSession.previewTrackId
 
@@ -122,11 +125,16 @@ class AddTracksViewModel @Inject constructor(
 
     fun save() {
         val selected = _selectedIds.value
-        if (selected.isEmpty()) return
+        if (selected.isEmpty() || _saving.value) return
+        _saving.value = true
         viewModelScope.launch {
-            playlistRepository.addTracks(playlistId, selectedInCandidateOrder(selected))
-            testerProgress.mark(TesterBeacon.PLAYLIST_TRACKS_ADDED)
-            _saved.emit(Unit)
+            try {
+                playlistRepository.addTracks(playlistId, selectedInCandidateOrder(selected))
+                testerProgress.mark(TesterBeacon.PLAYLIST_TRACKS_ADDED)
+                _saved.emit(Unit)
+            } finally {
+                _saving.value = false
+            }
         }
     }
 

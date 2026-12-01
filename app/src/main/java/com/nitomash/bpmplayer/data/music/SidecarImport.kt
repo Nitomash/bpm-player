@@ -43,9 +43,10 @@ fun planImport(
     tracks: List<TrackEntity>,
     records: List<SidecarTrackRecord>,
 ): List<SidecarPatch> {
+    val tracksByKey = tracks.groupBy { trackDuplicateKey(it.fileName) }
     val byTrackId = LinkedHashMap<Long, SidecarPatch>()
     records.forEach { record ->
-        val track = findUniqueMatch(tracks, record) ?: return@forEach
+        val track = findUniqueMatch(tracksByKey, record) ?: return@forEach
         val patch = buildPatch(track, record)
         val current = byTrackId[track.id]
         byTrackId[track.id] = if (current == null) patch else mergePatches(current, patch)
@@ -64,12 +65,11 @@ private fun mergePatches(current: SidecarPatch, next: SidecarPatch): SidecarPatc
 )
 
 private fun findUniqueMatch(
-    tracks: List<TrackEntity>,
+    tracksByKey: Map<String, List<TrackEntity>>,
     record: SidecarTrackRecord,
 ): TrackEntity? {
-    val candidates = tracks.filter {
-        trackDuplicateKey(it.fileName) == trackDuplicateKey(record.fileName) && durationCompatible(it, record)
-    }
+    val candidates = tracksByKey[trackDuplicateKey(record.fileName)].orEmpty()
+        .filter { durationCompatible(it, record) }
     return candidates.singleOrNull()
 }
 

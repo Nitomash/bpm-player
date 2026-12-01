@@ -11,9 +11,11 @@ import com.nitomash.bpmplayer.data.playlist.PlaylistRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -32,6 +34,9 @@ class GeneratedPlaylistViewModel @Inject constructor(
     private val _savedEvents = MutableSharedFlow<Long>(extraBufferCapacity = 1)
     val savedEvents: SharedFlow<Long> = _savedEvents.asSharedFlow()
 
+    private val _saving = MutableStateFlow(false)
+    val saving: StateFlow<Boolean> = _saving.asStateFlow()
+
     fun playFrom(index: Int) {
         val playlist = store.current.value ?: return
         val queue = playlist.tracks.map { it.toPlayerTrack() }
@@ -47,14 +52,19 @@ class GeneratedPlaylistViewModel @Inject constructor(
 
     fun save() {
         val playlist = store.current.value ?: return
-        if (playlist.savedPlaylistId != null) return
+        if (playlist.savedPlaylistId != null || _saving.value) return
+        _saving.value = true
         viewModelScope.launch {
-            val name = playlist.name.ifBlank { context.getString(R.string.generated_playlist_default_name) }
-            val id = playlistRepository.create(name)
-            playlistRepository.addTracks(id, playlist.tracks.map { it.id })
-            store.markSaved(id)
-            playbackSession.setCurrentPlaylistId(id, playlist.name)
-            _savedEvents.emit(id)
+            try {
+                val name = playlist.name.ifBlank { context.getString(R.string.generated_playlist_default_name) }
+                val id = playlistRepository.create(name)
+                playlistRepository.addTracks(id, playlist.tracks.map { it.id })
+                store.markSaved(id)
+                playbackSession.setCurrentPlaylistId(id, playlist.name)
+                _savedEvents.emit(id)
+            } finally {
+                _saving.value = false
+            }
         }
     }
 

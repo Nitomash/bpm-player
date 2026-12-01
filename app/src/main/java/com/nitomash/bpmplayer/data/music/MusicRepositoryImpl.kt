@@ -171,11 +171,12 @@ class MusicRepositoryImpl @Inject constructor(
         }
     }
 
-    override suspend fun exportSidecarFile(folderId: Long, fileUri: Uri): Boolean {
-        val records = buildSidecarRecords(folderId)
-        val content = SidecarCodec.encodeAll(records)
-        return sidecarStore.writeContent(fileUri, content)
-    }
+    override suspend fun exportSidecarFile(folderId: Long, fileUri: Uri): Boolean =
+        withContext(Dispatchers.IO) {
+            val records = buildSidecarRecords(folderId)
+            val content = SidecarCodec.encodeAll(records)
+            sidecarStore.writeContent(fileUri, content)
+        }
 
     private suspend fun applyPatches(
         folderId: Long,

@@ -60,6 +60,12 @@ class LibraryViewModel @Inject constructor(
     private val _importResult = MutableSharedFlow<Int>()
     val importResult: SharedFlow<Int> = _importResult.asSharedFlow()
 
+    private val _exportResult = MutableSharedFlow<Unit>()
+    val exportResult: SharedFlow<Unit> = _exportResult.asSharedFlow()
+
+    private val _sidecarBusy = MutableStateFlow(false)
+    val sidecarBusy: StateFlow<Boolean> = _sidecarBusy.asStateFlow()
+
     private val _folderDeleted = MutableSharedFlow<Unit>()
     val folderDeleted: SharedFlow<Unit> = _folderDeleted.asSharedFlow()
 
@@ -264,7 +270,9 @@ class LibraryViewModel @Inject constructor(
     }
 
     fun importSidecarFile(folderId: Long, uri: Uri) {
+        if (_sidecarBusy.value) return
         viewModelScope.launch {
+            _sidecarBusy.value = true
             try {
                 val count = repository.importSidecarFile(folderId, uri)
                 if (count > 0) {
@@ -275,22 +283,29 @@ class LibraryViewModel @Inject constructor(
             } catch (e: Exception) {
                 Log.e(TAG, "importSidecarFile failed for $uri", e)
                 _error.emit(e.toString())
+            } finally {
+                _sidecarBusy.value = false
             }
         }
     }
 
     fun exportSidecarFile(folderId: Long, uri: Uri) {
+        if (_sidecarBusy.value) return
         viewModelScope.launch {
+            _sidecarBusy.value = true
             try {
                 val ok = repository.exportSidecarFile(folderId, uri)
                 if (ok) {
                     testerProgress.mark(TesterBeacon.SIDECAR_EXPORT)
+                    _exportResult.emit(Unit)
                 } else {
                     _exportError.emit("write failed")
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "exportSidecarFile failed for $uri", e)
                 _exportError.emit(e.toString())
+            } finally {
+                _sidecarBusy.value = false
             }
         }
     }

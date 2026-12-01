@@ -66,6 +66,9 @@ class GeneratorViewModel @Inject constructor(
     private val _savedToPlaylist = MutableSharedFlow<Unit>()
     val savedToPlaylist: SharedFlow<Unit> = _savedToPlaylist.asSharedFlow()
 
+    private val _savingToPlaylist = MutableStateFlow(false)
+    val savingToPlaylist: StateFlow<Boolean> = _savingToPlaylist.asStateFlow()
+
     val currentTitle = playbackSession.currentTitle
     val currentNumber = playbackSession.currentNumber
     val queueSize = playbackSession.queueSize
@@ -181,17 +184,23 @@ class GeneratorViewModel @Inject constructor(
     }
 
     fun saveToPlaylist() {
+        if (_savingToPlaylist.value) return
+        _savingToPlaylist.value = true
         viewModelScope.launch {
-            val generated = generatedPlaylistStore.current.value ?: return@launch
-            if (generated.tracks.isEmpty()) return@launch
-            val playlistId = playlistRepository.create(generated.name)
-            playlistRepository.addTracks(playlistId, generated.tracks.map { it.id })
-            generatedPlaylistStore.markSaved(playlistId)
-            if (playbackSession.isGeneratedQueue.value) {
-                playbackSession.setCurrentPlaylistId(playlistId, generated.name)
+            try {
+                val generated = generatedPlaylistStore.current.value ?: return@launch
+                if (generated.tracks.isEmpty()) return@launch
+                val playlistId = playlistRepository.create(generated.name)
+                playlistRepository.addTracks(playlistId, generated.tracks.map { it.id })
+                generatedPlaylistStore.markSaved(playlistId)
+                if (playbackSession.isGeneratedQueue.value) {
+                    playbackSession.setCurrentPlaylistId(playlistId, generated.name)
+                }
+                testerProgress.mark(TesterBeacon.GENERATOR_SAVED_TO_PLAYLIST)
+                _savedToPlaylist.emit(Unit)
+            } finally {
+                _savingToPlaylist.value = false
             }
-            testerProgress.mark(TesterBeacon.GENERATOR_SAVED_TO_PLAYLIST)
-            _savedToPlaylist.emit(Unit)
         }
     }
 

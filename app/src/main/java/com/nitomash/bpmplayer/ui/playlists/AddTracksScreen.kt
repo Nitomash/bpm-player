@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
@@ -11,6 +12,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -49,6 +51,7 @@ fun AddTracksScreen(
     val visible = state.tracks
     val selectedIds by viewModel.selectedIds.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+    val saving by viewModel.saving.collectAsStateWithLifecycle()
     val isPlaying by viewModel.isPlaying.collectAsStateWithLifecycle()
     val previewTrackId by viewModel.previewTrackId.collectAsStateWithLifecycle()
     val selectAllLabel = stringResource(R.string.playlist_select_all)
@@ -86,9 +89,16 @@ fun AddTracksScreen(
                     )
                     TextButton(
                         onClick = viewModel::save,
-                        enabled = selectedIds.isNotEmpty(),
+                        enabled = selectedIds.isNotEmpty() && !saving,
                     ) {
-                        Text(stringResource(R.string.playlist_add_action, selectedIds.size))
+                        if (saving) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp,
+                            )
+                        } else {
+                            Text(stringResource(R.string.playlist_add_action, selectedIds.size))
+                        }
                     }
                 },
             )

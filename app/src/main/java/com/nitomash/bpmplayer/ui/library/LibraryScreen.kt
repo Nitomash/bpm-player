@@ -105,6 +105,7 @@ fun LibraryScreen(
     val libraryContent by viewModel.content.collectAsStateWithLifecycle()
     val folders = foldersOrNull.orEmpty()
     val isScanning by viewModel.isScanning.collectAsStateWithLifecycle()
+    val sidecarBusy by viewModel.sidecarBusy.collectAsStateWithLifecycle()
     val selectedTrack by editorViewModel.selectedTrack.collectAsStateWithLifecycle()
     val isPlaying by editorViewModel.isPlaying.collectAsStateWithLifecycle()
     val autoDetectState by editorViewModel.autoDetectState.collectAsStateWithLifecycle()
@@ -140,6 +141,14 @@ fun LibraryScreen(
         viewModel.importResult.collect { count ->
             snackbarHostState.showSnackbar(
                 context.getString(R.string.library_import_result, count),
+            )
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.exportResult.collect {
+            snackbarHostState.showSnackbar(
+                context.getString(R.string.library_export_result),
             )
         }
     }
@@ -316,8 +325,10 @@ fun LibraryScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            if (isScanning) {
+            if (isScanning || sidecarBusy) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+            if (isScanning) {
                 Text(
                     text = stringResource(R.string.scanning),
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -378,6 +389,7 @@ fun LibraryScreen(
                                             sort = folderSort[folder.id] ?: TrackSort.BY_NAME,
                                             expanded = !collapsed,
                                             refreshEnabled = !isScanning,
+                                            sidecarEnabled = !isScanning && !sidecarBusy,
                                             onToggle = { viewModel.toggleFolderCollapsed(folder.id) },
                                             onRefresh = { viewModel.rescanFolder(folder.id) },
                                             onSortChange = { viewModel.setFolderSort(folder.id, it) },
@@ -582,6 +594,7 @@ private fun FolderHeader(
     sort: TrackSort,
     expanded: Boolean,
     refreshEnabled: Boolean,
+    sidecarEnabled: Boolean,
     onToggle: () -> Unit,
     onRefresh: () -> Unit,
     onSortChange: (TrackSort) -> Unit,
@@ -726,6 +739,7 @@ private fun FolderHeader(
                 )
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.folder_import_info)) },
+                    enabled = sidecarEnabled,
                     onClick = {
                         actionsMenuOpen = false
                         onImportInfo()
@@ -733,6 +747,7 @@ private fun FolderHeader(
                 )
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.folder_export_info)) },
+                    enabled = sidecarEnabled,
                     onClick = {
                         actionsMenuOpen = false
                         onExportInfo()
