@@ -17,6 +17,7 @@ class FakePlaylistDao : PlaylistDao {
     private val playlists = mutableListOf<PlaylistEntity>()
     private val rows = mutableListOf<PlaylistTrackEntity>()
     private val tracks = mutableMapOf<Long, TrackEntity>()
+    private val deletedTracks = mutableSetOf<Long>()
     private val playlistOrder = mutableListOf<PlaylistOrderEntity>()
 
     fun rowsOf(playlistId: Long): List<PlaylistTrackEntity> =
@@ -28,6 +29,13 @@ class FakePlaylistDao : PlaylistDao {
 
     fun putTrack(track: TrackEntity) {
         tracks[track.id] = track
+        deletedTracks -= track.id
+    }
+
+    fun deleteTrack(trackId: Long) {
+        deletedTracks += trackId
+        tracks.remove(trackId)
+        rows.removeAll { it.trackId == trackId }
     }
 
     private fun trackStub(trackId: Long): TrackEntity = tracks.getOrPut(trackId) {
@@ -112,6 +120,9 @@ class FakePlaylistDao : PlaylistDao {
 
     override suspend fun getMaxPosition(playlistId: Long): Int =
         rowsOf(playlistId).maxOfOrNull { it.position } ?: -1
+
+    override suspend fun getExistingTrackIdsChunk(trackIds: List<Long>): List<Long> =
+        trackIds.filter { it !in deletedTracks }
 
     override suspend fun insertTracks(playlistTracks: List<PlaylistTrackEntity>) {
         rows.addAll(playlistTracks)

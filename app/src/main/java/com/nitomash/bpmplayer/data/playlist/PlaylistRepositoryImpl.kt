@@ -2,7 +2,6 @@ package com.nitomash.bpmplayer.data.playlist
 
 import com.nitomash.bpmplayer.data.db.dao.PlaylistDao
 import com.nitomash.bpmplayer.data.db.entity.PlaylistEntity
-import com.nitomash.bpmplayer.data.db.entity.PlaylistTrackEntity
 import com.nitomash.bpmplayer.data.db.entity.TrackEntity
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -74,21 +73,11 @@ class PlaylistRepositoryImpl @Inject constructor(
     }
 
     override suspend fun addTracks(playlistId: Long, trackIds: List<Long>) {
-        val distinct = trackIds.distinct()
-        if (distinct.isEmpty()) return
+        if (trackIds.isEmpty()) return
         val now = System.currentTimeMillis()
-        val start = playlistDao.getMaxPosition(playlistId) + 1
-        playlistDao.insertTracks(
-            distinct.mapIndexed { index, trackId ->
-                PlaylistTrackEntity(
-                    playlistId = playlistId,
-                    trackId = trackId,
-                    position = start + index,
-                    addedAtMs = now,
-                )
-            },
-        )
-        playlistDao.touch(playlistId, now)
+        if (playlistDao.appendTracks(playlistId, trackIds, now)) {
+            playlistDao.touch(playlistId, now)
+        }
     }
 
     override suspend fun removeTracks(playlistId: Long, trackIds: Set<Long>) {

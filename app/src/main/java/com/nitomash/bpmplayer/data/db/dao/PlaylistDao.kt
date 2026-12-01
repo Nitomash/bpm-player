@@ -41,10 +41,10 @@ interface PlaylistDao {
         upsertPlaylistOrder(
             listOf(PlaylistOrderEntity(playlistId = id, position = getMaxPlaylistOrderPosition() + 1)),
         )
-        val distinct = trackIds.distinct()
-        if (distinct.isNotEmpty()) {
+        val existing = filterExistingTrackIds(trackIds.distinct())
+        if (existing.isNotEmpty()) {
             insertTracks(
-                distinct.mapIndexed { index, trackId ->
+                existing.mapIndexed { index, trackId ->
                     PlaylistTrackEntity(
                         playlistId = id,
                         trackId = trackId,
@@ -55,6 +55,37 @@ interface PlaylistDao {
             )
         }
         return id
+    }
+
+    @Query("SELECT id FROM tracks WHERE id IN (:trackIds)")
+    suspend fun getExistingTrackIdsChunk(trackIds: List<Long>): List<Long>
+
+    @Transaction
+    suspend fun filterExistingTrackIds(trackIds: List<Long>): List<Long> {
+        if (trackIds.isEmpty()) return emptyList()
+        val existing = trackIds.sqlChunks()
+            .flatMap { getExistingTrackIdsChunk(it) }
+            .toHashSet()
+        return trackIds.filter { it in existing }
+    }
+
+    @Transaction
+    suspend fun appendTracks(playlistId: Long, trackIds: List<Long>, addedAtMs: Long): Boolean {
+        if (getById(playlistId) == null) return false
+        val existing = filterExistingTrackIds(trackIds.distinct())
+        if (existing.isEmpty()) return false
+        val start = getMaxPosition(playlistId) + 1
+        insertTracks(
+            existing.mapIndexed { index, trackId ->
+                PlaylistTrackEntity(
+                    playlistId = playlistId,
+                    trackId = trackId,
+                    position = start + index,
+                    addedAtMs = addedAtMs,
+                )
+            },
+        )
+        return true
     }
 
     @Query(

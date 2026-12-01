@@ -92,6 +92,48 @@ class PlaylistRepositoryImplTest {
     }
 
     @Test
+    fun `add tracks skips ids deleted from the library`() = runBlocking {
+        val id = repository.create("Плейлист")
+        dao.deleteTrack(99L)
+
+        repository.addTracks(id, listOf(99L, 10L, 11L))
+
+        assertEquals(listOf(0 to 10L, 1 to 11L), dao.rowsOf(id).map { it.position to it.trackId })
+    }
+
+    @Test
+    fun `add only deleted tracks changes nothing`() = runBlocking {
+        val id = repository.create("Плейлист")
+        repository.addTracks(id, listOf(10L))
+        dao.deleteTrack(99L)
+        dao.rename(id, "Плейлист", 0L)
+
+        repository.addTracks(id, listOf(99L))
+
+        assertEquals(listOf(0 to 10L), dao.rowsOf(id).map { it.position to it.trackId })
+        assertEquals(0L, dao.playlistOf(id)!!.updatedAtMs)
+    }
+
+    @Test
+    fun `add tracks to a deleted playlist inserts nothing`() = runBlocking {
+        val id = repository.create("Плейлист")
+        repository.delete(id)
+
+        repository.addTracks(id, listOf(10L))
+
+        assertTrue(dao.rowsOf(id).isEmpty())
+    }
+
+    @Test
+    fun `create with tracks skips ids deleted from the library`() = runBlocking {
+        dao.deleteTrack(99L)
+
+        val id = repository.createWithTracks("Плейлист", listOf(10L, 99L, 11L))
+
+        assertEquals(listOf(0 to 10L, 1 to 11L), dao.rowsOf(id).map { it.position to it.trackId })
+    }
+
+    @Test
     fun `remove tracks compacts positions and keeps order`() = runBlocking {
         val id = repository.create("Плейлист")
         repository.addTracks(id, listOf(10L, 11L, 12L, 13L))
