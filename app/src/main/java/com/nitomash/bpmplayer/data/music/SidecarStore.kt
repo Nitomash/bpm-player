@@ -36,11 +36,6 @@ class SidecarStore @Inject constructor(
         }
     }
 
-    suspend fun readRecords(treeUri: Uri): List<SidecarTrackRecord>? = withContext(Dispatchers.IO) {
-        val uri = findSidecarDoc(treeUri) ?: return@withContext null
-        readFileRecords(uri)
-    }
-
     suspend fun readAllSources(treeUri: Uri): List<SidecarSource> = withContext(Dispatchers.IO) {
         scanner.findSidecarDocs(treeUri).mapNotNull { doc ->
             val records = readFileRecords(doc.uri) ?: return@mapNotNull null
@@ -95,16 +90,9 @@ class SidecarStore @Inject constructor(
         }
     }
 
-    private suspend fun findSidecarDoc(treeUri: Uri): Uri? {
-        val candidate = scanner.findByExtension(treeUri, SIDECAR_EXTENSION) ?: return null
-        val header = readText(candidate)?.lineSequence()?.firstOrNull() ?: return null
-        return if (header in SIDECAR_MAGICS) candidate else null
-    }
-
     private companion object {
         const val TAG = "BpmSidecar"
         const val WRITE_BUFFER_CHARS = 8 * 1024
-        val SIDECAR_MAGICS = setOf(SIDECAR_MAGIC, SIDECAR_MAGIC_V2, SIDECAR_LEGACY_MAGIC)
     }
 
     private fun readText(uri: Uri): String? = try {

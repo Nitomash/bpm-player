@@ -40,12 +40,6 @@ class FolderScanner @Inject constructor(
         drafts
     }
 
-    suspend fun findByExtension(treeUri: Uri, extension: String): Uri? = withContext(Dispatchers.IO) {
-        listChildrenIds(treeUri).asSequence()
-            .firstOrNull { (_, name) -> name.endsWith(".$extension", ignoreCase = true) }
-            ?.first
-    }
-
     suspend fun findSidecarDocs(treeUri: Uri): List<SidecarDoc> = withContext(Dispatchers.IO) {
         val rootDocumentId = startingDocumentId(treeUri)
         val docs = mutableListOf<SidecarDoc>()

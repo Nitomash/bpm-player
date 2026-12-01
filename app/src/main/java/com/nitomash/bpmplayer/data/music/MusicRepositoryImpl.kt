@@ -66,7 +66,7 @@ class MusicRepositoryImpl @Inject constructor(
         val scannedPaths = drafts.map { it.relativePath }.toSet()
         val stalePaths = staleTrackPaths(existingPaths, scannedPaths)
         trackDao.deleteByPaths(folderId, stalePaths.toList())
-        importSidecars(uri, folderId, recursive = true)
+        importSidecars(uri, folderId)
         val newUndefined = firstTrackOccurrences(trackDao.getByFolder(folderId)).count { it.bpm == null }
         Log.i(
             TAG,
@@ -92,7 +92,7 @@ class MusicRepositoryImpl @Inject constructor(
         val scannedPaths = drafts.map { it.relativePath }.toSet()
         val stalePaths = staleTrackPaths(existingPaths, scannedPaths)
         trackDao.deleteByPaths(folderId, stalePaths.toList())
-        importSidecars(Uri.parse(folder.rootUri), folderId, recursive = false)
+        importSidecars(Uri.parse(folder.rootUri), folderId)
         val newUndefined = firstTrackOccurrences(trackDao.getByFolder(folderId))
             .count { it.relativePath !in visiblePathsBefore && it.bpm == null }
         Log.i(
@@ -103,15 +103,10 @@ class MusicRepositoryImpl @Inject constructor(
         return FolderScanResult(folderId = folderId, newUndefinedTracks = newUndefined)
     }
 
-    private suspend fun importSidecars(rootUri: Uri, folderId: Long, recursive: Boolean) {
-        if (recursive) {
-            val sources = sidecarStore.readAllSources(rootUri)
-            val records = mergeSidecarSources(sources)
-            if (records.isNotEmpty()) applySidecarRecords(folderId, records)
-        } else {
-            val records = sidecarStore.readRecords(rootUri) ?: return
-            applySidecarRecords(folderId, records)
-        }
+    private suspend fun importSidecars(rootUri: Uri, folderId: Long) {
+        val sources = sidecarStore.readAllSources(rootUri)
+        val records = mergeSidecarSources(sources)
+        if (records.isNotEmpty()) applySidecarRecords(folderId, records)
     }
 
     private suspend fun insertDrafts(folderId: Long, drafts: List<TrackDraft>) {
