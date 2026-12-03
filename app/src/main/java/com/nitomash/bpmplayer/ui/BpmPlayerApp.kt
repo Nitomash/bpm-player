@@ -67,8 +67,6 @@ import com.nitomash.bpmplayer.ui.settings.SETTINGS_ROUTE
 import com.nitomash.bpmplayer.ui.settings.SettingsScreen
 import com.nitomash.bpmplayer.ui.settings.SettingsViewModel
 import com.nitomash.bpmplayer.ui.testing.BetaIntroViewModel
-import com.nitomash.bpmplayer.ui.testing.TESTING_ROUTE
-import com.nitomash.bpmplayer.ui.testing.TestingScreen
 
 @Composable
 fun BpmPlayerApp(
@@ -83,7 +81,6 @@ fun BpmPlayerApp(
     val navController = rememberNavController()
     val playerViewModel: PlayerViewModel = hiltViewModel()
     val betaIntroViewModel: BetaIntroViewModel = hiltViewModel()
-    val introAccepted by betaIntroViewModel.introAccepted.collectAsStateWithLifecycle()
     var pendingPlaylistId by rememberSaveable { mutableStateOf<Long?>(null) }
     var pendingGeneratedPlaylist by rememberSaveable { mutableStateOf(false) }
     var handledImportRequestId by rememberSaveable { mutableStateOf(0L) }
@@ -121,19 +118,6 @@ fun BpmPlayerApp(
             launchSingleTop = true
             restoreState = true
         }
-    }
-
-    if (!introAccepted) {
-        AlertDialog(
-            onDismissRequest = {},
-            title = { Text(stringResource(R.string.testing_intro_title)) },
-            text = { Text(stringResource(R.string.testing_intro_message)) },
-            confirmButton = {
-                TextButton(onClick = { betaIntroViewModel.accept() }) {
-                    Text(stringResource(R.string.testing_intro_accept))
-                }
-            },
-        )
     }
 
     if (showLinkHandlingHint && !startupHintDismissed) {
@@ -182,7 +166,6 @@ fun BpmPlayerApp(
                         },
                         onOpenSettings = { if (entry.isForeground()) navController.navigate(SETTINGS_ROUTE) { launchSingleTop = true } },
                         onOpenAbout = { if (entry.isForeground()) navController.navigate(ABOUT_ROUTE) { launchSingleTop = true } },
-                        onOpenTesting = { if (entry.isForeground()) navController.navigate(TESTING_ROUTE) { launchSingleTop = true } },
                         onOpenImport = { if (entry.isForeground()) navController.navigate(IMPORT_ROUTE) { launchSingleTop = true } },
                         onOpenImportUpdate = { folderId ->
                             if (entry.isForeground()) {
@@ -286,11 +269,6 @@ fun BpmPlayerApp(
                     onDetectorRangeChange = settingsViewModel::setDetectorRange,
                     onOpenLinkHandlingSettings = onOpenLinkHandlingSettings,
                     onDetectorRangeReset = settingsViewModel::markDetectorRangeReset,
-                    onBack = { if (entry.isForeground() && entry === navController.currentBackStackEntry && entry.savedStateHandle.get<Boolean>("popped") != true) { entry.savedStateHandle["popped"] = true; navController.popBackStack() } },
-                )
-            }
-            composable(TESTING_ROUTE) { entry ->
-                TestingScreen(
                     onBack = { if (entry.isForeground() && entry === navController.currentBackStackEntry && entry.savedStateHandle.get<Boolean>("popped") != true) { entry.savedStateHandle["popped"] = true; navController.popBackStack() } },
                 )
             }

@@ -96,7 +96,6 @@ fun LibraryScreen(
     onOpenMassBpm: (MassBpmScope, Set<Long>) -> Unit = { _, _ -> },
     onOpenSettings: () -> Unit = {},
     onOpenAbout: () -> Unit = {},
-    onOpenTesting: () -> Unit = {},
     onOpenImport: () -> Unit = {},
     onOpenImportUpdate: (Long) -> Unit = {},
     modifier: Modifier = Modifier,
@@ -262,13 +261,6 @@ fun LibraryScreen(
                                 viewModel.markMassBpmSetupOpened()
                                 massSetupInitialFolderIds = emptySet()
                                 showMassSetup = true
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.testing_menu)) },
-                            onClick = {
-                                moreMenuOpen = false
-                                onOpenTesting()
                             },
                         )
                         DropdownMenuItem(
