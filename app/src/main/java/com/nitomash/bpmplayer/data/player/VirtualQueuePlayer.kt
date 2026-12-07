@@ -39,11 +39,14 @@ class VirtualQueuePlayer(
             commandsBuilder.remove(Player.COMMAND_SEEK_FORWARD)
             commandsBuilder.remove(Player.COMMAND_SEEK_BACK)
         }
-        return state.buildUpon()
+        val builder = state.buildUpon()
             .setAvailableCommands(commandsBuilder.build())
             .setShuffleModeEnabled(playbackSession.shuffleEnabled.value)
             .setRepeatMode(playbackSession.repeatMode.value)
-            .build()
+        if (state.playbackState == Player.STATE_IDLE || state.playbackState == Player.STATE_ENDED) {
+            builder.setIsLoading(false)
+        }
+        return builder.build()
     }
 
     override fun handleSeek(

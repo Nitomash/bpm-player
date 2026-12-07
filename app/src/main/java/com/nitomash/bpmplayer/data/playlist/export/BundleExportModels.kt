@@ -9,6 +9,8 @@ data class BundleExportProgress(
     val copied: Int,
     val total: Int,
     val currentFileName: String,
+    val copiedBytes: Long? = null,
+    val totalBytes: Long? = null,
 )
 
 enum class BundleExportError {

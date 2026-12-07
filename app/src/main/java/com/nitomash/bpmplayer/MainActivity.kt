@@ -17,7 +17,6 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import com.nitomash.bpmplayer.R
 import com.nitomash.bpmplayer.data.linkimport.ImportActions
-import com.nitomash.bpmplayer.data.music.SidecarSyncManager
 import com.nitomash.bpmplayer.data.player.PlaybackSession
 import com.nitomash.bpmplayer.data.sharing.LinkHandling
 import com.nitomash.bpmplayer.domain.sharing.CollectionShareLink
@@ -55,9 +54,6 @@ class MainActivity : ComponentActivity() {
         }
 
     @Inject
-    lateinit var sidecarSync: SidecarSyncManager
-
-    @Inject
     lateinit var playbackSession: PlaybackSession
 
     @Inject
@@ -78,7 +74,6 @@ class MainActivity : ComponentActivity() {
 
             override fun onStop(owner: LifecycleOwner) {
                 playbackSession.stopPreviewOnFocusLoss()
-                sidecarSync.flushAll()
                 playbackSession.saveResumeState()
             }
         })

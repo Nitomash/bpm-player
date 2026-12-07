@@ -133,6 +133,26 @@ class SafImportDestination @Inject constructor(
         }.getOrDefault(false)
     }
 
+    override suspend fun isMissing(entry: String): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val uri = Uri.parse(entry)
+            val documentId = DocumentsContract.getDocumentId(uri)
+            val separator = documentId.lastIndexOf('/')
+            if (separator < 0) return@withContext false
+            val parentId = documentId.substring(0, separator)
+            val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(uri, parentId)
+            val columns = arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+            resolver.query(childrenUri, columns, null, null, null)?.use { cursor ->
+                val idIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+                if (idIndex < 0) return@withContext false
+                while (cursor.moveToNext()) {
+                    if (cursor.getString(idIndex) == documentId) return@withContext false
+                }
+                true
+            } ?: false
+        }.getOrDefault(false)
+    }
+
     private fun startingDocumentId(uri: Uri): String =
         runCatching { DocumentsContract.getDocumentId(uri) }
             .getOrElse { DocumentsContract.getTreeDocumentId(uri) }

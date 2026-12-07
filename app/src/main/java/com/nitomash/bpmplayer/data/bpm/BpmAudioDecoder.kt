@@ -46,10 +46,7 @@ class BpmAudioDecoder(
             if (effectiveStart > 0.0) {
                 extractor.seekTo((effectiveStart * 1_000_000.0).toLong(), MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
             }
-            Log.i(
-                TAG,
-                "decode: start track=$trackIndex mime=$mime start=${formatSec(effectiveStart)}s len=${maxDecodeSeconds}s",
-            )
+
 
             codec = createDecoder(mime)
             val rate = runCatching { trackFormat.getInteger(MediaFormat.KEY_SAMPLE_RATE) }.getOrDefault(0)
@@ -73,7 +70,7 @@ class BpmAudioDecoder(
             codec.configure(trackFormat, null, null, 0)
             codec.start()
             summary.codecActive = true
-            Log.i(TAG, "decode: codec active (sync) name=${codec.name} rate=$currentRate channels=$inputChannels")
+
 
             val progress = withTimeoutOrNull(decodeTimeoutMs) {
                 var eosSent = false
@@ -165,12 +162,7 @@ class BpmAudioDecoder(
             if (lastError != null) {
                 throw BpmDecodeException("$lastError (${summary.shortString()})")
             }
-            Log.i(
-                TAG,
-                "decode: done in=${elapsedMs(startedAt)}ms input=$inputChunks output=$outputChunks " +
-                    "sat=$saturated frames=${pcm.size} rate=$currentRate ch=$currentChannels " +
-                    "enc=$pcmEncoding (${summary.shortString()})",
-            )
+
             if (pcm.size == 0 || currentRate <= 0) return null
             return DecodedPcm(pcm.toArray(), currentRate)
         } catch (e: CancellationException) {
@@ -202,7 +194,7 @@ class BpmAudioDecoder(
     private fun createDecoder(mime: String): MediaCodec {
         val software = findPreferredDecoder(mime).firstOrNull()
         if (software != null) {
-            Log.i(TAG, "decode: trying software decoder $software for $mime")
+
             runCatching { return MediaCodec.createByCodecName(software) }.onFailure { e ->
                 Log.w(TAG, "decode: software decoder failed: ${e.message}")
             }

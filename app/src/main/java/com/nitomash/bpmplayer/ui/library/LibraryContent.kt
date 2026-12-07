@@ -8,12 +8,15 @@ data class LibraryContent(
     val visibleFolders: List<FolderEntity> = emptyList(),
     val sortedTracks: Map<Long, List<TrackEntity>> = emptyMap(),
     val trackCounts: Map<Long, Int> = emptyMap(),
+    val networkPlaybackTrackIds: Set<Long> = emptySet(),
 ) {
     val isEmpty: Boolean get() = visibleFolders.isEmpty()
 
     fun tracksOf(folderId: Long): List<TrackEntity> = sortedTracks[folderId].orEmpty()
 
     fun countOf(folderId: Long): Int = trackCounts[folderId] ?: 0
+
+    fun isNetworkPlayback(trackId: Long): Boolean = trackId in networkPlaybackTrackIds
 }
 
 fun buildLibraryContent(
@@ -21,6 +24,7 @@ fun buildLibraryContent(
     tracks: List<TrackEntity>,
     query: String,
     sortByFolder: Map<Long, TrackSort>,
+    networkPlaybackTrackIds: Set<Long> = emptySet(),
 ): LibraryContent {
     val visible = buildIndex(tracks).query(query)
     val byFolder = visible.groupBy { it.folderId }
@@ -30,5 +34,6 @@ fun buildLibraryContent(
             sortTracks(list, sortByFolder[folderId] ?: TrackSort.BY_NAME)
         },
         trackCounts = byFolder.mapValues { it.value.size },
+        networkPlaybackTrackIds = networkPlaybackTrackIds,
     )
 }

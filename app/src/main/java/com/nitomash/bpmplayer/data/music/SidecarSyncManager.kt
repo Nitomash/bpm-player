@@ -26,15 +26,9 @@ class SidecarSyncManager @Inject constructor(
     }
 
     fun requestFlush(folderId: Long) {
-        if (queue.enqueue(folderId)) wakeup.trySend(Unit)
-    }
+        val added = queue.enqueue(folderId)
 
-    fun flushAll() {
-        scope.launch {
-            runCatching { repository.getFolders() }
-                .getOrNull()
-                ?.forEach { folder -> requestFlush(folder.id) }
-        }
+        if (added) wakeup.trySend(Unit)
     }
 
     private suspend fun process() {
@@ -42,6 +36,7 @@ class SidecarSyncManager @Inject constructor(
             if (!queue.hasWork) wakeup.receive()
             delay(DEBOUNCE_MS)
             val batch = queue.drain()
+
             for (folderId in batch) {
                 try {
                     flushFolder(folderId)
@@ -51,13 +46,16 @@ class SidecarSyncManager @Inject constructor(
                     Log.e(TAG, "flush failed for folder $folderId", e)
                 }
             }
+
         }
     }
 
     private suspend fun flushFolder(folderId: Long) {
         val folder = repository.getFolders().firstOrNull { it.id == folderId } ?: return
+        if (!folder.rootUri.startsWith("content://")) return
         val records = repository.buildSidecarRecords(folderId)
-        sidecarStore.writeSidecar(Uri.parse(folder.rootUri), folder.displayName, records)
+
+        sidecarStore.writeSidecar(Uri.parse(folder.rootUri), collectionLeafName(folder.storagePath), records)
     }
 
     private companion object {

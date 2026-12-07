@@ -1,7 +1,8 @@
 package com.nitomash.bpmplayer.di
 
+import com.nitomash.bpmplayer.domain.linkimport.ImportDestination
+
 import android.content.Context
-import android.util.Log
 import androidx.room.Room
 import com.nitomash.bpmplayer.data.bpm.AutoBpmDetector
 import com.nitomash.bpmplayer.data.bpm.BpmAudioDecoder
@@ -13,6 +14,7 @@ import com.nitomash.bpmplayer.data.db.dao.ImportJobDao
 import com.nitomash.bpmplayer.data.db.dao.PlaylistDao
 import com.nitomash.bpmplayer.data.db.dao.TagDao
 import com.nitomash.bpmplayer.data.db.dao.TrackDao
+import com.nitomash.bpmplayer.data.db.dao.TrackSourceDao
 import com.nitomash.bpmplayer.data.db.dao.TrackTagDao
 import com.nitomash.bpmplayer.data.music.FolderScanner
 import com.nitomash.bpmplayer.data.music.MusicRepository
@@ -23,6 +25,7 @@ import com.nitomash.bpmplayer.data.music.TagBatchApplier
 import com.nitomash.bpmplayer.data.playlist.PlaylistRepository
 import com.nitomash.bpmplayer.data.playlist.PlaylistRepositoryImpl
 import com.nitomash.bpmplayer.data.settings.SettingsRepository
+import com.nitomash.bpmplayer.domain.linkimport.AppLibraryRootRepository
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -50,6 +53,21 @@ object AppModule {
                 BpmDatabase.MIGRATION_6_7,
                 BpmDatabase.MIGRATION_7_8,
                 BpmDatabase.MIGRATION_8_9,
+                BpmDatabase.MIGRATION_9_10,
+                BpmDatabase.MIGRATION_10_11,
+                BpmDatabase.MIGRATION_11_12,
+                BpmDatabase.MIGRATION_12_13,
+                BpmDatabase.MIGRATION_13_14,
+                BpmDatabase.MIGRATION_14_15,
+                BpmDatabase.MIGRATION_15_16,
+                BpmDatabase.MIGRATION_16_17,
+                BpmDatabase.MIGRATION_17_19,
+                BpmDatabase.MIGRATION_18_19,
+                BpmDatabase.MIGRATION_19_20,
+                BpmDatabase.MIGRATION_20_21,
+                BpmDatabase.MIGRATION_21_22,
+                BpmDatabase.MIGRATION_22_23,
+                BpmDatabase.MIGRATION_23_24,
             )
             .build()
 
@@ -58,6 +76,9 @@ object AppModule {
 
     @Provides
     fun provideTrackDao(database: BpmDatabase): TrackDao = database.trackDao()
+
+    @Provides
+    fun provideTrackSourceDao(database: BpmDatabase): TrackSourceDao = database.trackSourceDao()
 
     @Provides
     fun provideTagDao(database: BpmDatabase): TagDao = database.tagDao()
@@ -90,16 +111,7 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun providePcmBpmDetector(): PcmBpmDetector = PcmBpmDetector(onWindowTiming = { timing ->
-        Log.i(
-            "BpmDetect",
-            "window #${timing.attempt} track=${timing.label} len=${format1f(timing.windowSeconds)}s onsets=${timing.onsetCount} " +
-                "intervals=${timing.intervalCount} collect=${timing.collectMs}ms build=${timing.buildMs}ms " +
-                "score=${timing.scoreMs}ms refine=${timing.refineMs}ms quality=${timing.quality?.let(::formatQuality) ?: "-"}" +
-                if (timing.topCandidates.isEmpty()) "" else " top=" + timing.topCandidates.joinToString(" ") { "${format1f(it.first)}/${formatQuality(it.second)}" } +
-                if (timing.onsetDump.isEmpty()) "" else " onsets=${timing.onsetDump}",
-        )
-    })
+    fun providePcmBpmDetector(): PcmBpmDetector = PcmBpmDetector()
 
     @Provides
     @Singleton
@@ -132,20 +144,23 @@ object AppModule {
     fun provideMusicRepository(
         folderDao: FolderDao,
         trackDao: TrackDao,
+        trackSourceDao: TrackSourceDao,
         trackTagDao: TrackTagDao,
         folderScanner: FolderScanner,
         sidecarStore: SidecarStore,
         tagBatchApplier: TagBatchApplier,
+        appLibraryRootRepository: AppLibraryRootRepository,
+        importDestination: ImportDestination,
     ): MusicRepository = MusicRepositoryImpl(
         folderDao = folderDao,
         trackDao = trackDao,
+        trackSourceDao = trackSourceDao,
         trackTagDao = trackTagDao,
         folderScanner = folderScanner,
         sidecarStore = sidecarStore,
         tagBatchApplier = tagBatchApplier,
+        appLibraryRootRepository = appLibraryRootRepository,
+        importDestination = importDestination,
     )
 }
 
-private fun format1f(value: Double): String = String.format(java.util.Locale.US, "%.1f", value)
-
-private fun formatQuality(value: Float): String = String.format(java.util.Locale.US, "%.3f", value)

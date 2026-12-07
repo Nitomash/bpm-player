@@ -12,6 +12,8 @@ import com.nitomash.bpmplayer.data.db.entity.BpmSource
 import com.nitomash.bpmplayer.data.db.entity.TrackEntity
 import com.nitomash.bpmplayer.data.music.MusicRepository
 import com.nitomash.bpmplayer.data.music.SidecarSyncManager
+import com.nitomash.bpmplayer.data.music.collectionDisplayPath
+import com.nitomash.bpmplayer.domain.linkimport.AppLibraryRootRepository
 import com.nitomash.bpmplayer.data.player.PlaybackSession
 import com.nitomash.bpmplayer.data.player.toPlayerTrack
 import com.nitomash.bpmplayer.data.testing.TesterBeacon
@@ -56,6 +58,7 @@ class MassBpmViewModel @Inject constructor(
     private val playbackSession: PlaybackSession,
     private val autoBpmDetector: AutoBpmDetector,
     private val testerProgress: TesterProgress,
+    private val appLibraryRootRepository: AppLibraryRootRepository,
 ) : ViewModel() {
 
     private val allTracks: Boolean = savedStateHandle.get<Boolean>(ARG_ALL_TRACKS) ?: true
@@ -103,7 +106,8 @@ class MassBpmViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val folders = repository.getFolders().filter { it.id in folderIds }
-                folderNames.putAll(folders.associate { it.id to it.displayName })
+                val rootName = appLibraryRootRepository.getRoot()?.displayName
+                folderNames.putAll(folders.associate { it.id to collectionDisplayPath(rootName, it.storagePath) })
                 val tracks = folders.flatMap { folder ->
                     repository.getByFolder(folder.id)
                         .filter { allTracks || it.bpm == null }

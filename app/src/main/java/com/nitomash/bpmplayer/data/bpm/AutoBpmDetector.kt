@@ -37,7 +37,6 @@ class AutoBpmDetector(
     ): BpmDetectionResult {
         val settings = settingsRepository.current()
         val label = uri.lastPathSegment?.substringAfterLast('/') ?: uri.toString()
-        val startNs = System.nanoTime()
         val pcm = try {
             audioDecoder.decode(context, uri)
         } catch (e: CancellationException) {
@@ -46,12 +45,10 @@ class AutoBpmDetector(
             Log.w("BpmDetect", "decode internal error: $label ${e.message}")
             return BpmDetectionResult.Failure(BpmDetectionFailure.INTERNAL_ERROR)
         }
-        val decodeMs = (System.nanoTime() - startNs) / 1_000_000
         if (pcm == null) {
             Log.w("BpmDetect", "decode failed for $label")
             return BpmDetectionResult.Failure(BpmDetectionFailure.DECODE_FAILED)
         }
-        val detectStartNs = System.nanoTime()
         val result = pcmBpmDetector.detect(
             samples = pcm.samples,
             sampleRate = pcm.sampleRate,
@@ -60,15 +57,7 @@ class AutoBpmDetector(
             isActive = isActive,
             label = label,
         )
-        val detectMs = (System.nanoTime() - detectStartNs) / 1_000_000
-        Log.i(
-            "BpmDetect",
-            "result track=$label saved=${savedBpm ?: "-"} src=${savedSource?.name?.lowercase()
-                ?: "-"} " +
-                "decode=${decodeMs}ms detect=${detectMs}ms samples=${pcm.samples.size} " +
-                "rate=${pcm.sampleRate} " +
-                "range=${settings.detectorMinBpm}-${settings.detectorMaxBpm} bpm=$result",
-        )
+
         return result
     }
 }

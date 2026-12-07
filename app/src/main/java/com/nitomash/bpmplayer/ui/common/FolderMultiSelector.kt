@@ -5,10 +5,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.nitomash.bpmplayer.R
 import com.nitomash.bpmplayer.data.db.entity.FolderEntity
+import com.nitomash.bpmplayer.data.music.collectionDisplayPath
 
 @Composable
 fun FolderMultiSelector(
     folders: List<FolderEntity>,
+    rootName: String?,
     allSelected: Boolean,
     selectedIds: Set<Long>,
     onAllSelected: () -> Unit,
@@ -19,7 +21,7 @@ fun FolderMultiSelector(
         label = stringResource(R.string.playlist_folders_label),
         allLabel = stringResource(R.string.playlist_folders_all),
         emptyLabel = stringResource(R.string.playlist_folders_empty),
-        options = folders.map { MultiSelectOption(it.id, it.displayName) },
+        options = folders.map { MultiSelectOption(it.id, collectionDisplayPath(rootName, it.storagePath)) },
         allSelected = allSelected,
         selectedIds = selectedIds,
         onAllSelected = onAllSelected,

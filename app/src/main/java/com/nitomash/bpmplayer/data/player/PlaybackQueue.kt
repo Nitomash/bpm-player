@@ -16,6 +16,14 @@ data class PlaybackQueue(
         return copy(index = newIndex.coerceIn(0, order.lastIndex))
     }
 
+    fun withDurationIfUnknown(trackId: Long, durationMs: Long): PlaybackQueue {
+        if (durationMs <= 0L) return this
+        fun List<PlayerTrack>.updated() = map {
+            if (it.trackId == trackId && it.durationMs <= 0L) it.copy(durationMs = durationMs) else it
+        }
+        return copy(source = source.updated(), order = order.updated())
+    }
+
     companion object {
         val Empty = PlaybackQueue(emptyList(), emptyList(), 0)
     }

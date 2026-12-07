@@ -19,6 +19,8 @@ class YandexDiskPublicLinkProviderTest {
     private class FakeApi : YandexDiskApi {
         val calls = mutableListOf<ResourceCall>()
         val responses = mutableListOf<YandexResource>()
+        var playbackHref: String = "https://download.example/track.mp3"
+        var playbackRequest: Pair<String, String>? = null
 
         override suspend fun resource(
             publicKey: String,
@@ -30,7 +32,10 @@ class YandexDiskPublicLinkProviderTest {
             return responses.removeAt(0)
         }
 
-        override suspend fun downloadHref(publicKey: String, path: String): String = error("not used")
+        override suspend fun downloadHref(publicKey: String, path: String): String {
+            playbackRequest = publicKey to path
+            return playbackHref
+        }
 
         override suspend fun open(url: String): Response = error("not used")
     }
@@ -152,5 +157,19 @@ class YandexDiskPublicLinkProviderTest {
             runBlocking { provider.openDownload(file) }
         }
         assertTrue(api.calls.isEmpty())
+    }
+
+    @Test
+    fun `playback url is resolved from the stable remote id`() {
+        val file = RemoteFile(
+            providerId = provider.id,
+            remoteId = YandexResourceId.encode(publicKey, "/disk/track.mp3"),
+            displayName = "track.mp3",
+        )
+
+        val href = runBlocking { provider.resolvePlaybackUrl(file) }
+
+        assertEquals("https://download.example/track.mp3", href)
+        assertEquals(publicKey to "/disk/track.mp3", api.playbackRequest)
     }
 }

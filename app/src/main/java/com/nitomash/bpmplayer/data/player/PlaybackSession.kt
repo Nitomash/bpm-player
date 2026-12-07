@@ -3,6 +3,7 @@ package com.nitomash.bpmplayer.data.player
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.media.MediaMetadataRetriever
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
@@ -14,8 +15,11 @@ import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
+import androidx.media3.datasource.cache.CacheWriter
 import com.nitomash.bpmplayer.R
 import com.nitomash.bpmplayer.data.music.MusicRepository
+import com.nitomash.bpmplayer.data.music.PlaybackResource
+import com.nitomash.bpmplayer.data.music.TrackContentResolver
 import com.nitomash.bpmplayer.data.settings.SettingsRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
@@ -35,6 +39,13 @@ import javax.inject.Singleton
 import kotlin.math.abs
 import kotlin.random.Random
 
+enum class PlaybackSourceState {
+    RESOLVING,
+    LOCAL,
+    NETWORK,
+    UNAVAILABLE,
+}
+
 @androidx.annotation.OptIn(UnstableApi::class)
 @Singleton
 class PlaybackSession @Inject constructor(
@@ -42,6 +53,9 @@ class PlaybackSession @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val resumeStateStore: ResumeStateStore,
     private val musicRepository: MusicRepository,
+    private val trackContentResolver: TrackContentResolver,
+    private val playbackCache: PlaybackCache,
+    private val cachedDurationReader: CachedDurationReader,
     private val generatedPlaylistStore: GeneratedPlaylistStore,
 ) {
     private var controller: MediaController? = null
@@ -71,6 +85,18 @@ class PlaybackSession @Inject constructor(
     private var tempoAdjustmentPosition = 0f
     private var transientTempoAdjustmentPosition: Float? = null
     private var tempoAdjustmentJob: Job? = null
+    private var resourceResolveJob: Job? = null
+    private var prefetchJob: Job? = null
+    private var durationResolveJob: Job? = null
+    private var playbackOperation = 0L
+    private val persistedDurationTrackIds = mutableSetOf<Long>()
+    private val nonSeekableRemoteTrackIds = mutableSetOf<Long>()
+    private val fullyCachedTrackIds = mutableSetOf<Long>()
+    private val fullCacheJobs = mutableMapOf<Long, Job>()
+    private val fullCacheWriters = mutableMapOf<Long, CacheWriter>()
+    private var currentRemoteUri: String? = null
+    private var timelineSeekJob: Job? = null
+    private val seekCoordinator = SeekCoordinator()
 
     private val _isPlaying = MutableStateFlow(false)
     val isPlaying: StateFlow<Boolean> = _isPlaying.asStateFlow()
@@ -95,6 +121,12 @@ class PlaybackSession @Inject constructor(
 
     private val _currentTrackId = MutableStateFlow<Long?>(null)
     val currentTrackId: StateFlow<Long?> = _currentTrackId.asStateFlow()
+
+    private val _playbackSourceState = MutableStateFlow<PlaybackSourceState?>(null)
+    val playbackSourceState: StateFlow<PlaybackSourceState?> = _playbackSourceState.asStateFlow()
+
+    private val _isSeekPending = MutableStateFlow(false)
+    val isSeekPending: StateFlow<Boolean> = _isSeekPending.asStateFlow()
 
     private val _currentPlaylistId = MutableStateFlow<Long?>(null)
     val currentPlaylistId: StateFlow<Long?> = _currentPlaylistId.asStateFlow()
@@ -169,6 +201,9 @@ class PlaybackSession @Inject constructor(
             restoreVolume()
             refreshPosition()
             saveResumeState()
+            controller
+                ?.takeIf { it.playbackState == Player.STATE_READY }
+                ?.let(::applySeekIfReady)
         }
 
         override fun onTimelineChanged(timeline: Timeline, reason: Int) {
@@ -177,7 +212,26 @@ class PlaybackSession @Inject constructor(
 
         override fun onPlaybackStateChanged(playbackState: Int) {
             when (playbackState) {
-                Player.STATE_READY -> refreshPosition()
+                Player.STATE_READY -> {
+                    refreshPosition()
+                    if (_playbackSourceState.value == PlaybackSourceState.RESOLVING) {
+                        _playbackSourceState.value = if (queue.current?.uri?.startsWith("remote://") == true) {
+                            PlaybackSourceState.NETWORK
+                        } else {
+                            PlaybackSourceState.LOCAL
+                        }
+                    }
+                    val track = queue.current
+                    if (
+                        track != null &&
+                        currentRemoteUri != null &&
+                        controller?.isCurrentMediaItemSeekable == false
+                    ) {
+                        nonSeekableRemoteTrackIds += track.trackId
+                        ensureFullyCached(track.trackId, currentRemoteUri.orEmpty())
+                    }
+                    applySeekIfReady(controller ?: return)
+                }
                 Player.STATE_ENDED -> finishSegment(SegmentEnd.EndOfMedia)
             }
         }
@@ -198,13 +252,11 @@ class PlaybackSession @Inject constructor(
     ) {
         if (items.isEmpty()) return
         val start = startIndex.coerceIn(0, items.lastIndex)
-        Log.i(
-            TAG,
-            "openQueue: items=${items.size} playlistId=$playlistId generated=$generated " +
-                "start=$start randomStart=$randomStart name=$playlistName",
-        )
+
         cancelGap()
         cancelStartDelay()
+        cancelSeek()
+        val queueRequest = beginImmediateReplacement()
         mode = Mode.Playlist
         _hasUserStarted.value = true
         _isPreview.value = false
@@ -216,6 +268,7 @@ class PlaybackSession @Inject constructor(
         pendingAction = null
         scope.launch {
             val settings = settingsRepository.current()
+            if (queueRequest != playbackOperation) return@launch
             val shuffle = settings.shuffleEnabled
             _shuffleEnabled.value = shuffle
             _repeatMode.value = settings.repeatMode
@@ -225,17 +278,18 @@ class PlaybackSession @Inject constructor(
                 order = buildPlaybackOrder(items, actualStart, shuffle),
                 index = if (shuffle) 0 else actualStart.coerceIn(0, items.lastIndex),
             )
-            Log.i(
-                TAG,
-                "openQueue prepared: size=${queue.size} index=${queue.index} " +
-                    "shuffle=$shuffle repeat=${_repeatMode.value}",
-            )
+
             syncQueueMetadata()
             startPlayback {
-                loadTrack(queue.index, play = false)
-                startPlaybackAfterDelay(
-                    enabled = settings.playbackStartDelayEnabled,
-                    seconds = settings.playbackStartDelaySeconds,
+                loadTrack(
+                    queue.index,
+                    play = false,
+                    startAfterLoad = {
+                        startPlaybackAfterDelay(
+                            enabled = settings.playbackStartDelayEnabled,
+                            seconds = settings.playbackStartDelaySeconds,
+                        )
+                    },
                 )
             }
         }
@@ -303,9 +357,11 @@ class PlaybackSession @Inject constructor(
     }
 
     fun previewTrack(track: PlayerTrack) {
-        Log.i(TAG, "previewTrack: ${track.title}")
+
         cancelGap()
         cancelStartDelay()
+        cancelSeek()
+        val previewRequest = beginImmediateReplacement()
         val snapshot = if (mode == Mode.Preview) previewSnapshot else captureQueue()
         previewSnapshot = snapshot
         mode = Mode.Preview
@@ -315,7 +371,7 @@ class PlaybackSession @Inject constructor(
         _currentTitle.value = track.title
         _currentBpm.value = track.bpm
         notifyVirtualPlayer()
-        startPlayback { player -> startPreview(player, track) }
+        startPlayback { player -> startPreview(player, track, previewRequest) }
     }
 
     fun endPreview() {
@@ -346,11 +402,41 @@ class PlaybackSession @Inject constructor(
         )
     }
 
-    private fun startPreview(player: MediaController, track: PlayerTrack) {
-        player.setMediaItems(listOf(buildMediaItem(track)), 0, 0L)
-        player.prepare()
-        applyTempoAdjustment()
-        player.play()
+    private fun startPreview(
+        player: MediaController,
+        track: PlayerTrack,
+        request: Long = playbackOperation,
+    ) {
+        if (request != playbackOperation) return
+        _playbackSourceState.value = PlaybackSourceState.RESOLVING
+        resourceResolveJob = scope.launch {
+            when (val resource = withContext(Dispatchers.IO) { trackContentResolver.resolvePlayback(track.trackId) }) {
+                is PlaybackResource.Uri -> {
+                    if (
+                        request != playbackOperation ||
+                        mode != Mode.Preview ||
+                        _previewTrackId.value != track.trackId
+                    ) {
+                        return@launch
+                    }
+                    player.setMediaItems(listOf(buildMediaItem(track, resource.value)), 0, 0L)
+                    _playbackSourceState.value = if (resource.isRemote) {
+                        PlaybackSourceState.NETWORK
+                    } else {
+                        PlaybackSourceState.LOCAL
+                    }
+                    player.prepare()
+                    applyTempoAdjustment()
+                    player.play()
+                    resolveDurationIfUnknown(track, resource)
+                }
+
+                PlaybackResource.Missing -> {
+                    _playbackSourceState.value = PlaybackSourceState.UNAVAILABLE
+                    Log.w(TAG, "preview source missing: ${track.trackId}")
+                }
+            }
+        }
     }
 
     private fun restoreQueue() {
@@ -362,13 +448,14 @@ class PlaybackSession @Inject constructor(
         cancelGap()
         val player = controller
         if (snapshot == null) {
-            Log.i(TAG, "preview ended, nothing to restore, stopping")
+
             mode = Mode.Empty
             queue = PlaybackQueue.Empty
             _isGeneratedQueue.value = false
             currentPlaylistName = null
             _currentBpm.value = null
             _currentTrackId.value = null
+            _playbackSourceState.value = null
             _currentTitle.value = null
             _currentNumber.value = 0
             _queueSize.value = 0
@@ -376,17 +463,12 @@ class PlaybackSession @Inject constructor(
             _hasNext.value = false
             _positionMs.value = 0L
             _durationMs.value = 0L
-            player?.stop()
-            player?.clearMediaItems()
+            player?.pause()
             updatePlaylistMetadata()
             notifyVirtualPlayer()
             return
         }
-        Log.i(
-            TAG,
-            "preview ended, restoring index ${snapshot.index} at ${snapshot.positionMs}ms " +
-                "wasPlaying=${snapshot.wasPlaying}",
-        )
+
         mode = Mode.Playlist
         notifyVirtualPlayer()
         loadTrack(snapshot.index, play = snapshot.wasPlaying, positionMs = snapshot.positionMs)
@@ -412,6 +494,22 @@ class PlaybackSession @Inject constructor(
         }
     }
 
+    private fun beginImmediateReplacement(): Long {
+        val request = invalidatePendingPlaybackWork()
+        controller?.pause()
+        currentRemoteUri = null
+        return request
+    }
+
+    private fun invalidatePendingPlaybackWork(): Long {
+        playbackOperation += 1L
+        resourceResolveJob?.cancel()
+        resourceResolveJob = null
+        prefetchJob?.cancel()
+        prefetchJob = null
+        return playbackOperation
+    }
+
     private fun connect() {
         if (controller != null) return
         val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
@@ -422,7 +520,7 @@ class PlaybackSession @Inject constructor(
                     val built = future.get()
                     built.addListener(listener)
                     controller = built
-                    Log.i(TAG, "controller connected")
+
                     pendingAction?.let { action ->
                         action(built)
                         pendingAction = null
@@ -444,7 +542,7 @@ class PlaybackSession @Inject constructor(
             .getOrNull()
         resumeLoaded = true
         if (_hasUserStarted.value) {
-            Log.i(TAG, "restore skipped: playback already started")
+
             return
         }
         if (state == null) return
@@ -452,7 +550,7 @@ class PlaybackSession @Inject constructor(
         try {
             val entities = state.trackIds.mapNotNull { id -> musicRepository.getById(id) }
             if (entities.isEmpty()) {
-                Log.i(TAG, "resume state refers to missing tracks, dropping it")
+
                 clearResumeState()
                 return
             }
@@ -538,11 +636,7 @@ class PlaybackSession @Inject constructor(
         if (previous == limits) return
         appliedLimits = limits
         _limits.value = limits
-        Log.i(
-            TAG,
-            "limits changed: enabled=${limits.enabled} limit=${limits.limitSeconds}s " +
-                "gap=${limits.gapSeconds}s mode=$mode",
-        )
+
         if (previous != null) {
             restartCurrentTrack()
         }
@@ -551,7 +645,7 @@ class PlaybackSession @Inject constructor(
     private fun restartCurrentTrack() {
         val current = controller ?: return
         if (current.mediaItemCount == 0 || current.playbackState == Player.STATE_IDLE) return
-        Log.i(TAG, "interval settings changed, restarting current track from 0")
+
         cancelGap()
         cancelStartDelay()
         current.pause()
@@ -562,7 +656,7 @@ class PlaybackSession @Inject constructor(
     private fun finishSegment(cause: SegmentEnd) {
         val player = controller ?: return
         if (mode == Mode.Preview) {
-            Log.i(TAG, "preview finished ($cause), stopping at track end")
+
             player.pause()
             player.seekTo(0L)
             _positionMs.value = 0L
@@ -570,7 +664,7 @@ class PlaybackSession @Inject constructor(
         }
         if (mode != Mode.Playlist) return
         if (stopOnTrackEnd) {
-            Log.i(TAG, "segment finished while editor holds playback ($cause), pausing")
+
             player.pause()
             player.seekTo(0L)
             _positionMs.value = 0L
@@ -584,7 +678,7 @@ class PlaybackSession @Inject constructor(
             stopOnTrackEnd = false,
             hasNextTarget = advance != QueueAdvance.EndOfQueue,
         )
-        Log.i(TAG, "finishSegment($cause): advance=$advance pause=$pause index=${queue.index}/${queue.size}")
+
         when (advance) {
             is QueueAdvance.To -> {
                 loadTrack(advance.index, play = !pause)
@@ -594,14 +688,17 @@ class PlaybackSession @Inject constructor(
                 restartQueue(play = !pause)
                 if (pause) startGap()
             }
-            QueueAdvance.EndOfQueue -> loadTrack(queue.index, play = false)
+            QueueAdvance.EndOfQueue -> {
+                loadTrack(queue.index, play = false)
+                clearTemporaryCache()
+            }
         }
     }
 
     private fun startGap() {
         val gapMs = _limits.value.gapSeconds.toLong() * 1000L
         if (gapMs <= 0L) return
-        Log.i(TAG, "starting gap of ${gapMs}ms")
+
         controller?.pause()
         _gapActive.value = true
         _isPlaying.value = true
@@ -639,7 +736,7 @@ class PlaybackSession @Inject constructor(
             return
         }
         val delayMs = seconds.toLong() * SECOND_MS
-        Log.i(TAG, "starting playback after ${delayMs}ms delay")
+
         controller?.pause()
         startDelayJob?.cancel()
         startDelayActive = true
@@ -674,6 +771,7 @@ class PlaybackSession @Inject constructor(
     fun pause() {
         cancelGap()
         cancelStartDelay()
+        cancelSeek()
         controller?.pause()
     }
 
@@ -694,14 +792,21 @@ class PlaybackSession @Inject constructor(
         if (current == null) {
             if (mode == Mode.Preview) return
             startPlayback {
-                loadTrack(queue.index, play = false, positionMs = _positionMs.value)
-                startPlaybackAfterDelay()
+                loadTrack(
+                    queue.index,
+                    play = false,
+                    positionMs = _positionMs.value,
+                    startAfterLoad = { startPlaybackAfterDelay() },
+                )
             }
             return
         }
         cancelGap()
         when {
-            current.isPlaying -> current.pause()
+            current.isPlaying -> {
+                cancelSeek()
+                current.pause()
+            }
             current.playbackState == Player.STATE_ENDED -> {
                 if (mode == Mode.Preview) {
                     val track = queue.current?.takeIf { _previewTrackId.value == it.trackId }
@@ -712,8 +817,11 @@ class PlaybackSession @Inject constructor(
                         current.play()
                     }
                 } else {
-                    loadTrack(queue.index, play = false)
-                    startPlaybackAfterDelay()
+                loadTrack(
+                    queue.index,
+                    play = false,
+                    startAfterLoad = { startPlaybackAfterDelay() },
+                )
                 }
             }
             else -> startPlaybackAfterDelay()
@@ -748,6 +856,7 @@ class PlaybackSession @Inject constructor(
 
     fun next() {
         if (queue.size == 0) return
+        cancelSeek()
         leavePreview()
         _hasUserStarted.value = true
         val play = isPlayIntentActive()
@@ -762,6 +871,7 @@ class PlaybackSession @Inject constructor(
 
     fun previous() {
         if (queue.size == 0) return
+        cancelSeek()
         leavePreview()
         _hasUserStarted.value = true
         val play = isPlayIntentActive()
@@ -774,19 +884,251 @@ class PlaybackSession @Inject constructor(
         }
     }
 
-    private fun loadTrack(index: Int, play: Boolean, positionMs: Long = 0L) {
+    private fun loadTrack(
+        index: Int,
+        play: Boolean,
+        positionMs: Long = 0L,
+        preserveSeek: Boolean = false,
+        keepCurrentAudioUntilReady: Boolean = false,
+        startAfterLoad: (() -> Unit)? = null,
+    ) {
         val track = queue.order.getOrNull(index) ?: return
+        val request = invalidatePendingPlaybackWork()
+        if (!preserveSeek) cancelSeek()
+        val player = controller
+        if (!keepCurrentAudioUntilReady) player?.pause()
         queue = queue.moveTo(index)
+        retainTemporaryCache()
         syncQueueMetadata()
         applyTempoAdjustment()
         val startPositionMs = positionMs.coerceAtLeast(0L)
         _positionMs.value = startPositionMs
-        _durationMs.value = 0L
-        val player = controller ?: return
-        if (!play) player.pause()
-        player.setMediaItems(listOf(buildMediaItem(track)), 0, startPositionMs)
-        player.prepare()
-        if (play) player.play()
+        _durationMs.value = track.durationMs.coerceAtLeast(0L)
+        val activeController = player ?: return
+        currentRemoteUri = null
+        _playbackSourceState.value = PlaybackSourceState.RESOLVING
+        resourceResolveJob = scope.launch {
+            when (val resource = withContext(Dispatchers.IO) { trackContentResolver.resolvePlayback(track.trackId) }) {
+                is PlaybackResource.Uri -> {
+                    if (
+                        request != playbackOperation ||
+                        mode != Mode.Playlist ||
+                        queue.current?.trackId != track.trackId ||
+                        controller !== activeController
+                    ) {
+                        return@launch
+                    }
+                    val activePlayer = activeController
+                    currentRemoteUri = resource.value.takeIf { resource.isRemote }
+                    activePlayer.setMediaItems(listOf(buildMediaItem(track, resource.value)), 0, startPositionMs)
+                    _playbackSourceState.value = resolvedSourceState()
+                    activePlayer.prepare()
+                    if (play) activePlayer.play() else startAfterLoad?.invoke()
+                    resolveDurationIfUnknown(track, resource)
+                    prefetchNextRemoteTrack(request)
+                }
+
+                PlaybackResource.Missing -> {
+                    _playbackSourceState.value = PlaybackSourceState.UNAVAILABLE
+                    Log.w(TAG, "playback source missing: ${track.trackId}")
+                }
+            }
+        }
+    }
+
+    private fun resolveDurationIfUnknown(track: PlayerTrack, resource: PlaybackResource.Uri) {
+        if (!resource.isRemote || track.durationMs > 0L || persistedDurationTrackIds.contains(track.trackId)) return
+        durationResolveJob?.cancel()
+        durationResolveJob = scope.launch {
+            val durationMs = withContext(Dispatchers.IO) {
+                runCatching {
+                    MediaMetadataRetriever().run {
+                        try {
+                            setDataSource(resource.value, emptyMap())
+                            extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+                        } finally {
+                            release()
+                        }
+                    }
+                }.getOrDefault(0L)
+            }
+            if (durationMs <= 0L) return@launch
+            persistedDurationTrackIds += track.trackId
+            musicRepository.updateDurationIfUnknown(track.trackId, durationMs)
+            if (mode == Mode.Playlist && queue.current?.trackId == track.trackId) {
+                _durationMs.value = durationMs
+            }
+        }
+    }
+
+    private fun ensureFullyCached(
+        trackId: Long,
+        uri: String,
+        request: Long = playbackOperation,
+    ) {
+        if (trackId in fullyCachedTrackIds || fullCacheJobs[trackId]?.isActive == true) {
+            return
+        }
+        val writer = playbackCache.newFullCacheWriter(uri, playbackCache.cacheKey(trackId))
+        fullCacheWriters[trackId] = writer
+        fullCacheJobs[trackId] = scope.launch {
+            val result = runCatching {
+                withContext(Dispatchers.IO) { writer.cache() }
+            }
+            val completed = result.isSuccess
+            fullCacheWriters.remove(trackId)
+            fullCacheJobs.remove(trackId)
+            if (!completed) return@launch
+            fullyCachedTrackIds += trackId
+            scope.launch { prepareCachedDuration(trackId, request) }
+            when (val action = seekCoordinator.onCacheReady(trackId)) {
+                is SeekCoordinator.Action.Reload -> {
+                    _isSeekPending.value = false
+                    if (
+                        request == playbackOperation &&
+                        queue.current?.trackId == trackId &&
+                        mode == Mode.Playlist
+                    ) {
+                        loadTrack(
+                            queue.index,
+                            play = controller?.isPlaying == true,
+                            positionMs = action.request.positionMs(_durationMs.value),
+                            preserveSeek = true,
+                            keepCurrentAudioUntilReady = true,
+                        )
+                    }
+                }
+                else -> Unit
+            }
+        }
+    }
+
+    private fun applySeekIfReady(player: Player) {
+        val track = queue.current ?: return
+        if (player.currentMediaItem?.mediaId != track.trackId.toString()) return
+        when (
+            val action = seekCoordinator.onMediaReady(
+                track.trackId,
+                seekable = currentRemoteUri == null || player.isCurrentMediaItemSeekable,
+            )
+        ) {
+            is SeekCoordinator.Action.Apply -> {
+                _isSeekPending.value = false
+                player.seekTo(action.request.positionMs(_durationMs.value))
+            }
+            is SeekCoordinator.Action.Cache -> {
+                _isSeekPending.value = true
+                ensureFullyCached(track.trackId, currentRemoteUri.orEmpty())
+            }
+            else -> Unit
+        }
+    }
+
+    private fun cancelSeek() {
+        timelineSeekJob?.cancel()
+        timelineSeekJob = null
+        seekCoordinator.cancel()
+        _isSeekPending.value = false
+    }
+
+    private fun resolvedSourceState(): PlaybackSourceState =
+        if (currentRemoteUri != null) PlaybackSourceState.NETWORK else PlaybackSourceState.LOCAL
+
+    private fun retainTemporaryCache() {
+        val currentTrackId = queue.current?.trackId
+        val nextTrackId = queue.order.getOrNull(queue.index + 1)?.trackId
+        val retained = setOfNotNull(currentTrackId, nextTrackId)
+        (fullyCachedTrackIds - retained).forEach { trackId ->
+            playbackCache.remove(trackId)
+            fullyCachedTrackIds -= trackId
+        }
+        fullCacheJobs.keys.filter { it !in retained }.toList().forEach { trackId ->
+            fullCacheWriters.remove(trackId)?.cancel()
+            fullCacheJobs.remove(trackId)?.cancel()
+            playbackCache.remove(trackId)
+        }
+    }
+
+    private fun clearTemporaryCache() {
+        fullyCachedTrackIds.toList().forEach { trackId ->
+            playbackCache.remove(trackId)
+            fullyCachedTrackIds -= trackId
+        }
+        fullCacheJobs.keys.toList().forEach { trackId ->
+            fullCacheWriters.remove(trackId)?.cancel()
+            fullCacheJobs.remove(trackId)?.cancel()
+            playbackCache.remove(trackId)
+        }
+    }
+
+    private fun prefetchNextRemoteTrack(request: Long = playbackOperation) {
+        if (mode != Mode.Playlist) {
+            return
+        }
+        val nextIndex = when {
+            queue.index < queue.order.lastIndex -> queue.index + 1
+            repeatModeValue() != RepeatMode.OFF -> 0
+            else -> {
+                return
+            }
+        }
+        val nextTrack = queue.order.getOrNull(nextIndex) ?: return
+        prefetchJob = scope.launch {
+            when (val resource = withContext(Dispatchers.IO) {
+                trackContentResolver.resolvePlayback(nextTrack.trackId)
+            }) {
+                is PlaybackResource.Uri -> {
+                    if (request != playbackOperation) {
+                        return@launch
+                    }
+                    val currentNextIndex = when {
+                        queue.index < queue.order.lastIndex -> queue.index + 1
+                        repeatModeValue() != RepeatMode.OFF -> 0
+                        else -> return@launch
+                    }
+                    if (mode != Mode.Playlist || queue.order.getOrNull(currentNextIndex)?.trackId != nextTrack.trackId) {
+                        return@launch
+                    }
+                    if (resource.isRemote) {
+                        if (nextTrack.trackId in nonSeekableRemoteTrackIds) {
+                            ensureFullyCached(nextTrack.trackId, resource.value, request)
+                        } else {
+                            runCatching {
+                                playbackCache.prefetch(resource.value, playbackCache.cacheKey(nextTrack.trackId))
+                            }.onSuccess {
+                                prepareCachedDuration(nextTrack.trackId, request)
+                            }.onFailure {
+                                Log.w(TAG, "next track prefetch failed: ${nextTrack.trackId}", it)
+                            }
+                        }
+                    }
+                }
+
+                PlaybackResource.Missing -> Unit
+            }
+        }
+    }
+
+    private suspend fun prepareCachedDuration(trackId: Long, request: Long) {
+        fun isRelevant(): Boolean {
+            if (request != playbackOperation || mode != Mode.Playlist) return false
+            val nextIndex = if (queue.index < queue.order.lastIndex) queue.index + 1
+            else if (repeatModeValue() != RepeatMode.OFF) 0 else -1
+            return queue.current?.trackId == trackId || queue.order.getOrNull(nextIndex)?.trackId == trackId
+        }
+        if (!isRelevant()) return
+        val track = queue.order.firstOrNull { it.trackId == trackId } ?: return
+        if (track.durationMs > 0L) return
+        val duration = cachedDurationReader.read(trackId)
+
+        if (duration == null || !isRelevant()) return
+        musicRepository.updateDurationIfUnknown(trackId, duration)
+        val savedDuration = musicRepository.getById(trackId)?.durationMs?.takeIf { it > 0L } ?: return
+        if (!isRelevant()) return
+        queue = queue.withDurationIfUnknown(trackId, savedDuration)
+        if (queue.current?.trackId == trackId && _durationMs.value <= 0L) {
+            _durationMs.value = savedDuration
+        }
     }
 
     private fun restartQueue(play: Boolean) {
@@ -815,6 +1157,7 @@ class PlaybackSession @Inject constructor(
     fun setShuffleEnabled(enabled: Boolean) {
         if (_shuffleEnabled.value == enabled) return
         _shuffleEnabled.value = enabled
+        prefetchJob?.cancel()
         notifyVirtualPlayer()
         shuffleJob?.cancel()
         shuffleJob = scope.launch {
@@ -838,7 +1181,14 @@ class PlaybackSession @Inject constructor(
                 } else {
                     newOrder.indexOfFirst { it.trackId == curTrack?.trackId }.coerceAtLeast(0)
                 }
-                queue = q.copy(order = newOrder, index = newIndex.coerceIn(0, newOrder.lastIndex.coerceAtLeast(0)))
+                val knownDurations = queue.source.filter { it.durationMs > 0L }.associate { it.trackId to it.durationMs }
+                fun PlayerTrack.withKnownDuration(): PlayerTrack =
+                    if (durationMs > 0L) this else knownDurations[trackId]?.let { copy(durationMs = it) } ?: this
+                queue = q.copy(
+                    source = q.source.map { it.withKnownDuration() },
+                    order = newOrder.map { it.withKnownDuration() },
+                    index = newIndex.coerceIn(0, newOrder.lastIndex.coerceAtLeast(0)),
+                )
                 if (previewSnapshot != null) {
                     previewSnapshot = previewSnapshot?.copy(index = queue.index)
                 }
@@ -847,6 +1197,7 @@ class PlaybackSession @Inject constructor(
                     syncNavigationFlags()
                 } else {
                     syncQueueMetadata()
+                    prefetchNextRemoteTrack()
                 }
                 settingsRepository.update { it.copy(shuffleEnabled = enabled) }
             }
@@ -865,23 +1216,45 @@ class PlaybackSession @Inject constructor(
     fun setRepeatMode(mode: Int) {
         if (_repeatMode.value == mode) return
         _repeatMode.value = mode
+        prefetchJob?.cancel()
         syncNavigationFlags()
+        if (mode != Player.REPEAT_MODE_ONE) prefetchNextRemoteTrack()
         scope.launch { settingsRepository.update { it.copy(repeatMode = mode) } }
     }
 
     fun seekTo(positionMs: Long) {
+        cancelSeek()
+        seekToInternal(positionMs)
+    }
+
+    private fun seekToInternal(positionMs: Long) {
         val player = seekablePlayer() ?: return
         if (controller?.isPlayingAd == true) return
         val wasGapActive = _gapActive.value
         cancelGap()
         player.seekTo(positionMs)
-        _positionMs.value = positionMs.coerceIn(0L, _durationMs.value.coerceAtLeast(positionMs))
         if (wasGapActive) player.play()
+    }
+
+    fun seekToFraction(fraction: Float) {
+        val track = queue.current ?: return
+        val targetFraction = fraction.coerceIn(0f, 1f)
+        val player = seekablePlayer() ?: return
+        val request = seekCoordinator.request(track.trackId, targetFraction)
+        timelineSeekJob?.cancel()
+        timelineSeekJob = scope.launch {
+            delay(TIMELINE_SEEK_DEBOUNCE_MS)
+            timelineSeekJob = null
+            if (seekCoordinator.dispatch() != request) return@launch
+            if (player.currentMediaItem?.mediaId == track.trackId.toString() && player.playbackState == Player.STATE_READY) {
+                applySeekIfReady(player)
+            }
+        }
     }
 
     fun skipForward() {
         val state = seekablePlayer() ?: return
-        val duration = state.duration
+        val duration = state.duration.takeIf { it > 0L } ?: _durationMs.value
         if (duration <= 0L) return
         val target = state.currentPosition + SKIP_FORWARD_STEP_MS
         if (target >= duration) {
@@ -971,7 +1344,7 @@ class PlaybackSession @Inject constructor(
             return
         }
         val limitMs = limits.limitSeconds.toLong() * SECOND_MS
-        Log.i(TAG, "clip limit reached at ${positionMs}ms (limit ${limitMs}ms), advancing")
+
         current.pause()
         restoreVolume()
         finishSegment(SegmentEnd.LimitReached)
@@ -985,14 +1358,26 @@ class PlaybackSession @Inject constructor(
     private fun refreshPosition() {
         val current = controller ?: return
         if (current.isPlayingAd) return
+        val expectedTrackId = if (mode == Mode.Preview) _previewTrackId.value else queue.current?.trackId
+        if (expectedTrackId == null || current.currentMediaItem?.mediaId != expectedTrackId.toString()) return
         val duration = current.duration
         val position = current.currentPosition.coerceAtLeast(0L)
         if (duration > 0L) {
             _durationMs.value = duration
-            _positionMs.value = position.coerceIn(0L, duration)
+            _positionMs.value = seekCoordinator.displayPosition(expectedTrackId, position, duration)
+            queue.current
+                ?.takeIf { it.durationMs <= 0L && persistedDurationTrackIds.add(it.trackId) }
+                ?.let { track ->
+                    scope.launch(Dispatchers.IO) {
+                        musicRepository.updateDurationIfUnknown(track.trackId, duration)
+                    }
+                }
         } else {
-            _durationMs.value = 0L
-            if (position > 0L) _positionMs.value = position
+            val knownDuration = queue.current?.durationMs?.takeIf { it > 0L } ?: _durationMs.value.takeIf { it > 0L }
+            _durationMs.value = knownDuration ?: 0L
+            _positionMs.value = if (knownDuration != null) {
+                seekCoordinator.displayPosition(expectedTrackId, position, knownDuration)
+            } else position
         }
     }
 
@@ -1013,11 +1398,7 @@ class PlaybackSession @Inject constructor(
         val q = queue
         _hasPrevious.value = q.index > 0 || repeatModeValue() != RepeatMode.OFF
         _hasNext.value = q.index < q.order.lastIndex || repeatModeValue() != RepeatMode.OFF
-        notifyVirtualPlayer(
-            log = "nav state: mode=$mode size=${q.size} index=${q.index} " +
-                "hasPrev=${_hasPrevious.value} hasNext=${_hasNext.value} " +
-                "repeat=${_repeatMode.value} shuffle=${_shuffleEnabled.value}",
-        )
+        notifyVirtualPlayer()
     }
 
     private fun updateNavigation() {
@@ -1054,11 +1435,7 @@ class PlaybackSession @Inject constructor(
         virtualPlayer = player
         appliedPlaylistMetadata = null
         lastNotifiedVirtualState = null
-        Log.i(
-            TAG,
-            "attachVirtualPlayer: attached=${player != null} queueSize=${queue.size} " +
-                "hasPrev=${_hasPrevious.value} hasNext=${_hasNext.value} mode=$mode",
-        )
+
         player?.notifyStateChanged()
     }
 
@@ -1077,7 +1454,7 @@ class PlaybackSession @Inject constructor(
 
     fun currentResumptionPositionMs(): Long = _positionMs.value.coerceAtLeast(0L)
 
-    private fun notifyVirtualPlayer(log: String? = null) {
+    private fun notifyVirtualPlayer() {
         val player = virtualPlayer ?: return
         val state = VirtualPlayerState(
             hasQueue = queue.size > 0,
@@ -1088,12 +1465,11 @@ class PlaybackSession @Inject constructor(
         )
         if (lastNotifiedVirtualState == state) return
         lastNotifiedVirtualState = state
-        if (log != null) Log.i(TAG, log)
         player.notifyStateChanged()
     }
 
-    private fun buildMediaItem(track: PlayerTrack): MediaItem =
-        track.toMediaItem(_currentPlaylistId.value, currentPlaylistName)
+    private fun buildMediaItem(track: PlayerTrack, uri: String = track.uri): MediaItem =
+        track.toMediaItem(uri, _currentPlaylistId.value, currentPlaylistName)
 
     private fun updatePlaylistMetadata() {
         val player = controller ?: return
@@ -1174,6 +1550,7 @@ class PlaybackSession @Inject constructor(
         const val SECOND_MS = 1000L
         const val SKIP_FORWARD_STEP_MS = 15_000L
         const val TRACK_END_TOLERANCE_MS = 1_000L
+        const val TIMELINE_SEEK_DEBOUNCE_MS = 100L
         const val TEMPO_ADJUSTMENT_IDLE_DELAY_MS = 500L
         const val TEMPO_SPEED_CHANGE_MIN = 0.005f
     }

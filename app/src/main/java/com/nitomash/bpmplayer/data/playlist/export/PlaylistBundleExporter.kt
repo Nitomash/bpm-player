@@ -11,8 +11,10 @@ import com.nitomash.bpmplayer.data.music.SIDECAR_EXTENSION
 import com.nitomash.bpmplayer.data.music.SIDECAR_MIME
 import com.nitomash.bpmplayer.data.music.SidecarCodec
 import com.nitomash.bpmplayer.data.music.SidecarTag
+import com.nitomash.bpmplayer.data.music.TrackResource
 import com.nitomash.bpmplayer.data.playlist.xspf.XspfFileName
 import com.nitomash.bpmplayer.data.playlist.xspf.XspfWriter
+import com.nitomash.bpmplayer.domain.linkimport.PublicLinkProviderRegistry
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -31,6 +33,7 @@ class PlaylistBundleExporter @Inject constructor(
     private val source: PlaylistExportSource,
     private val trackTagDao: TrackTagDao,
     private val scanner: FolderScanner,
+    private val providers: PublicLinkProviderRegistry,
 ) {
 
     suspend fun export(
@@ -64,7 +67,17 @@ class PlaylistBundleExporter @Inject constructor(
         jobs.forEachIndexed { index, job ->
             currentCoroutineContext().ensureActive()
             onProgress(BundleExportProgress(copied = index, total = jobs.size, currentFileName = job.targetName))
-            val copied = copyFile(job, folderUri)
+            val copied = copyFile(job, folderUri) { copiedBytes, totalBytes ->
+                onProgress(
+                    BundleExportProgress(
+                        copied = index,
+                        total = jobs.size,
+                        currentFileName = job.targetName,
+                        copiedBytes = copiedBytes,
+                        totalBytes = totalBytes,
+                    ),
+                )
+            }
             if (!copied) {
                 return@withContext BundleExportResult(
                     playlistName = playlist.name,
@@ -120,17 +133,40 @@ class PlaylistBundleExporter @Inject constructor(
         trackTagDao.getByTrackIds(jobs.map { it.track.trackId })
             .groupBy({ it.trackId }, { SidecarTag(it.name, it.rating) })
 
-    private suspend fun copyFile(job: CopyJob, folderUri: Uri): Boolean {
+    private suspend fun copyFile(
+        job: CopyJob,
+        folderUri: Uri,
+        onBytesCopied: (Long, Long?) -> Unit,
+    ): Boolean {
         val resolver = context.contentResolver
-        val sourceUri = Uri.parse(job.track.accessUri)
-        val mime = mimeTypeOf(job.track.fileName, sourceUri)
+        val localUri = job.track.resources.filterIsInstance<TrackResource.Local>()
+            .firstOrNull()
+            ?.uri
+            ?.let(Uri::parse)
+        val mime = mimeTypeOf(job.track.fileName, localUri)
         val destUri = runCatching {
             DocumentsContract.createDocument(resolver, folderUri, mime, job.targetName)
         }.getOrNull() ?: return false
         try {
-            if (!copyFast(sourceUri, destUri)) {
-                copyStreams(sourceUri, destUri)
+            var copied = false
+            var lastError: Exception? = null
+            job.track.resources.forEach { resource ->
+                if (copied) return@forEach
+                try {
+                    when (resource) {
+                        is TrackResource.Local -> {
+                            val sourceUri = Uri.parse(resource.uri)
+                            if (!copyFast(sourceUri, destUri)) copyStreams(sourceUri, destUri)
+                        }
+
+                        is TrackResource.Remote -> copyRemoteFile(resource, destUri, onBytesCopied)
+                    }
+                    copied = true
+                } catch (error: Exception) {
+                    lastError = error
+                }
             }
+            if (!copied) throw lastError ?: IOException("track source is missing")
         } catch (e: CancellationException) {
             deleteQuietly(destUri)
             throw e
@@ -140,6 +176,27 @@ class PlaylistBundleExporter @Inject constructor(
             return false
         }
         return true
+    }
+
+    private suspend fun copyRemoteFile(
+        resource: TrackResource.Remote,
+        destUri: Uri,
+        onBytesCopied: (Long, Long?) -> Unit,
+    ) {
+        val remote = resource.file
+        val provider = providers.findById(remote.providerId)
+            ?: throw IOException("remote provider is missing")
+        val output = context.contentResolver.openOutputStream(destUri, "wt")
+            ?: throw IOException("openOutputStream returned null")
+        output.use {
+            provider.openDownload(remote).use { download ->
+                val total = download.contentLength ?: remote.sizeBytes
+                download.copyTo(it) { copied ->
+                    currentCoroutineContext().ensureActive()
+                    onBytesCopied(copied, total)
+                }
+            }
+        }
     }
 
     private fun copyFast(sourceUri: Uri, destUri: Uri): Boolean {
@@ -193,8 +250,8 @@ class PlaylistBundleExporter @Inject constructor(
         }
     }
 
-    private fun mimeTypeOf(fileName: String, sourceUri: Uri): String {
-        context.contentResolver.getType(sourceUri)?.let { return it }
+    private fun mimeTypeOf(fileName: String, sourceUri: Uri?): String {
+        sourceUri?.let(context.contentResolver::getType)?.let { return it }
         val extension = fileName.substringAfterLast('.', "").lowercase()
         return MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
             ?: "application/octet-stream"

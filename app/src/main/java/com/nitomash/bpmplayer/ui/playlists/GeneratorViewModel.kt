@@ -26,6 +26,7 @@ import com.nitomash.bpmplayer.domain.playlist.PlaylistNameSpec
 import com.nitomash.bpmplayer.domain.playlist.PlaylistOrder
 import com.nitomash.bpmplayer.domain.playlist.PlaylistTrack
 import com.nitomash.bpmplayer.ui.editor.formatBpm
+import com.nitomash.bpmplayer.domain.linkimport.AppLibraryRootRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -51,6 +52,7 @@ class GeneratorViewModel @Inject constructor(
     private val generatedPlaylistStore: GeneratedPlaylistStore,
     private val generatorOrderStore: GeneratorOrderStore,
     private val testerProgress: TesterProgress,
+    private val appLibraryRootRepository: AppLibraryRootRepository,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
 
@@ -79,8 +81,11 @@ class GeneratorViewModel @Inject constructor(
     val shuffleEnabled = playbackSession.shuffleEnabled
 
     val generatorOrder: StateFlow<PlaylistOrder> = generatorOrderStore.current
+    private val _libraryRootName = MutableStateFlow<String?>(null)
+    val libraryRootName: StateFlow<String?> = _libraryRootName.asStateFlow()
 
     init {
+        viewModelScope.launch { _libraryRootName.value = appLibraryRootRepository.getRoot()?.displayName }
         viewModelScope.launch {
             generatedPlaylistStore.current.collect { current ->
                 if (current != null) {

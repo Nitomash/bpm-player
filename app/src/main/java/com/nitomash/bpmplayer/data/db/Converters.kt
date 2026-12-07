@@ -2,6 +2,9 @@ package com.nitomash.bpmplayer.data.db
 
 import androidx.room.TypeConverter
 import com.nitomash.bpmplayer.data.db.entity.BpmSource
+import com.nitomash.bpmplayer.data.db.entity.FolderKind
+import com.nitomash.bpmplayer.data.db.entity.TrackSourceAvailability
+import com.nitomash.bpmplayer.data.db.entity.TrackSourceKind
 import com.nitomash.bpmplayer.data.playlist.PlaylistTrackSort
 
 class Converters {
@@ -13,10 +16,29 @@ class Converters {
     fun bpmSourceToValue(source: BpmSource?): Int? = source?.value
 
     @TypeConverter
+    fun folderKindFromValue(value: String?): FolderKind? = value?.let(FolderKind::valueOf)
+
+    @TypeConverter
+    fun folderKindToValue(value: FolderKind?): String? = value?.name
+
+    @TypeConverter
     fun playlistTrackSortFromValue(value: Int?): PlaylistTrackSort? = value?.let(PlaylistTrackSort::fromValue)
 
     @TypeConverter
     fun playlistTrackSortToValue(sort: PlaylistTrackSort?): Int? = sort?.value
+
+    @TypeConverter
+    fun trackSourceAvailabilityFromValue(value: String?): TrackSourceAvailability? =
+        value?.let(TrackSourceAvailability::valueOf)
+
+    @TypeConverter
+    fun trackSourceAvailabilityToValue(value: TrackSourceAvailability?): String? = value?.name
+
+    @TypeConverter
+    fun trackSourceKindFromValue(value: String?): TrackSourceKind? = value?.let(TrackSourceKind::valueOf)
+
+    @TypeConverter
+    fun trackSourceKindToValue(value: TrackSourceKind?): String? = value?.name
 
     @TypeConverter
     fun stringListFromValue(value: String?): List<String> =

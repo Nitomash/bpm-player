@@ -11,6 +11,7 @@ import com.nitomash.bpmplayer.domain.linkimport.ImportJobStatus
 import com.nitomash.bpmplayer.domain.linkimport.ImportJobStore
 import com.nitomash.bpmplayer.domain.linkimport.ImportJobUpdate
 import com.nitomash.bpmplayer.domain.linkimport.ImportOutcome
+import com.nitomash.bpmplayer.data.music.OfflineTrackRepository
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import androidx.hilt.work.HiltWorker
@@ -24,21 +25,29 @@ class ImportWorker @AssistedInject constructor(
     @Assisted private val context: Context,
     @Assisted params: WorkerParameters,
     private val orchestrator: ImportOrchestrator,
+    private val onlineCollections: OnlineCollectionRepository,
+    private val offlineTracks: OfflineTrackRepository,
     private val jobStore: ImportJobStore,
     private val notifier: ImportNotifier,
+    private val executions: ImportExecutionTracker,
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
         val jobId = inputData.getString(KEY_JOB_ID)?.let(::ImportJobId)
             ?: return Result.failure()
-        val link = jobStore.getLink(jobId)
-            ?: return Result.failure(workDataOf(KEY_ERROR to "missing link"))
+        val execution = executions.start(jobId)
+
         val folderName = inputData.getString(KEY_FOLDER_NAME)
         val targetDir = inputData.getString(KEY_TARGET_DIR)
 
         var lastNotificationMs = 0L
         var lastProgressMs = 0L
         return try {
+            val status = jobStore.getStatus(jobId)
+            if (!canExecuteImport(status)) {
+
+                return Result.failure()
+            }
             setForeground(
                 notifier.foregroundInfo(
                     jobId = jobId,
@@ -49,6 +58,44 @@ class ImportWorker @AssistedInject constructor(
                     indeterminate = true,
                 ),
             )
+            val offlineTrackId = inputData.getLong(KEY_OFFLINE_TRACK_ID, 0L)
+            val operationId = jobStore.get(jobId)?.operationId?.takeIf { it.isNotBlank() } ?: jobId.value
+            if (offlineTrackId > 0) {
+                jobStore.update(jobId, ImportJobUpdate(status = ImportJobStatus.DOWNLOADING, totalFiles = 1))
+                check(offlineTracks.download(offlineTrackId, operationId) { name, bytes, total ->
+                    val now = System.currentTimeMillis()
+                    if (bytes == 0L || now - lastProgressMs >= PROGRESS_INTERVAL_MS) {
+                        lastProgressMs = now
+                        jobStore.update(jobId, ImportJobUpdate(currentPath = name, downloadedBytes = bytes, totalBytes = total))
+                    }
+                    if (now - lastNotificationMs >= NOTIFICATION_INTERVAL_MS) {
+                        lastNotificationMs = now
+                        setForeground(
+                            notifier.foregroundInfo(
+                                jobId = jobId,
+                                title = context.getString(R.string.import_notification_title),
+                                text = name,
+                                progress = 0,
+                                max = 1,
+                                indeterminate = true,
+                            ),
+                        )
+                    }
+                }) { "offline download failed" }
+                jobStore.update(jobId, ImportJobUpdate(status = ImportJobStatus.COMPLETED, downloadedFiles = 1, totalFiles = 1))
+
+                return Result.success()
+            }
+            val link = jobStore.getLink(jobId) ?: error("missing link")
+            if (inputData.getBoolean(KEY_ONLINE, false)) {
+                jobStore.update(jobId, ImportJobUpdate(status = ImportJobStatus.PLANNING))
+                val result = onlineCollections.add(link, folderName.orEmpty(), operationId) { sourceName ->
+                    jobStore.update(jobId, ImportJobUpdate(sourceName = sourceName))
+                }
+                jobStore.update(jobId, ImportJobUpdate(status = ImportJobStatus.COMPLETED, folderId = result.folderId, addedTracks = result.addedTracks))
+
+                return Result.success(workDataOf(KEY_FOLDER_ID to result.folderId))
+            }
             val outcome = orchestrator.run(jobId, link, folderName, targetDir) { progress ->
                 val now = System.currentTimeMillis()
                 if (now - lastProgressMs >= PROGRESS_INTERVAL_MS) {
@@ -77,6 +124,7 @@ class ImportWorker @AssistedInject constructor(
             }
             when (outcome) {
                 is ImportOutcome.Success -> {
+
                     withContext(Dispatchers.Main) {
                         Toast.makeText(context, R.string.import_complete, Toast.LENGTH_SHORT).show()
                     }
@@ -89,38 +137,40 @@ class ImportWorker @AssistedInject constructor(
                     )
                 }
 
+                ImportOutcome.CompletedWithErrors -> {
+
+                    Result.success()
+                }
                 ImportOutcome.Cancelled -> Result.failure()
-                is ImportOutcome.Failed -> Result.failure(
-                    workDataOf(KEY_ERROR to (outcome.error.message ?: "unknown error")),
-                )
+                is ImportOutcome.Failed -> {
+                    markFailed(jobId, outcome.error)
+                    Result.success()
+                }
             }
         } catch (e: CancellationException) {
-            withContext(NonCancellable) {
-                jobStore.update(
-                    jobId,
-                    ImportJobUpdate(status = ImportJobStatus.CANCELLED, clearLink = true),
-                )
-            }
+
             throw e
-        } catch (e: Throwable) {
+        } catch (e: Exception) {
+
             withContext(NonCancellable) {
-                jobStore.update(
-                    jobId,
-                    ImportJobUpdate(
-                        status = ImportJobStatus.FAILED,
-                        errorMessage = e.message,
-                        clearLink = true,
-                    ),
-                )
+                markFailed(jobId, e)
             }
-            Result.failure(workDataOf(KEY_ERROR to (e.message ?: "unknown error")))
+            Result.success()
+        } finally {
+            executions.finish(jobId, execution)
         }
+    }
+
+    private suspend fun markFailed(jobId: ImportJobId, error: Throwable) {
+        jobStore.update(jobId, ImportJobUpdate(status = ImportJobStatus.FAILED, errorMessage = error.message))
     }
 
     companion object {
         const val KEY_JOB_ID = "job_id"
         const val KEY_FOLDER_NAME = "folder_name"
         const val KEY_TARGET_DIR = "target_dir"
+        const val KEY_ONLINE = "online"
+        const val KEY_OFFLINE_TRACK_ID = "offline_track_id"
         const val KEY_ERROR = "error"
         const val KEY_CURRENT_PATH = "current_path"
         const val KEY_COMPLETED = "completed"

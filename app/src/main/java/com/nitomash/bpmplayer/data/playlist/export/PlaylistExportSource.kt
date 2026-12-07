@@ -2,7 +2,10 @@ package com.nitomash.bpmplayer.data.playlist.export
 
 import com.nitomash.bpmplayer.data.db.dao.FolderDao
 import com.nitomash.bpmplayer.data.db.dao.PlaylistDao
+import com.nitomash.bpmplayer.data.db.dao.TrackSourceDao
 import com.nitomash.bpmplayer.data.db.entity.BpmSource
+import com.nitomash.bpmplayer.data.music.TrackResource
+import com.nitomash.bpmplayer.data.music.resolveTrackResources
 import com.nitomash.bpmplayer.data.playlist.PlaylistTrackSort
 import com.nitomash.bpmplayer.data.playlist.PlaylistTrackSorter
 import javax.inject.Inject
@@ -14,7 +17,7 @@ data class ExportTrack(
     val fileName: String,
     val relativePath: String,
     val folderRootUri: String,
-    val accessUri: String,
+    val resources: List<TrackResource>,
     val artist: String,
     val durationMs: Long,
     val bpm: Double?,
@@ -31,6 +34,7 @@ data class ExportPlaylist(
 class PlaylistExportSource @Inject constructor(
     private val playlistDao: PlaylistDao,
     private val folderDao: FolderDao,
+    private val trackSourceDao: TrackSourceDao,
 ) {
 
     suspend fun load(playlistIds: List<Long>): List<ExportPlaylist> {
@@ -53,15 +57,18 @@ class PlaylistExportSource @Inject constructor(
     ): List<ExportTrack> {
         val rows = playlistDao.getTrackRows(playlistId)
         val sort = playlistDao.getTrackSortMode(playlistId) ?: PlaylistTrackSort.CUSTOM
+        val sourcesByTrack = trackSourceDao.getByTrackIds(rows.map { it.track.id })
+            .groupBy { it.trackId }
         return PlaylistTrackSorter.sort(rows, sort).mapNotNull { row ->
             val rootUri = folderRoots[row.track.folderId] ?: return@mapNotNull null
+            val sources = sourcesByTrack[row.track.id].orEmpty()
             ExportTrack(
                 trackId = row.track.id,
                 title = row.track.title,
                 fileName = row.track.fileName,
                 relativePath = row.track.relativePath,
                 folderRootUri = rootUri,
-                accessUri = row.track.accessUri,
+                resources = resolveTrackResources(row.track, sources),
                 artist = row.track.artist,
                 durationMs = row.track.durationMs,
                 bpm = row.track.bpm,

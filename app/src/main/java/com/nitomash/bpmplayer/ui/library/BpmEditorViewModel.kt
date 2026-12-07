@@ -95,7 +95,7 @@ class BpmEditorViewModel @Inject constructor(
         val track = _selectedTrack.value ?: return
         if (detectJob?.isActive == true) return
         viewModelScope.launch { testerProgress.mark(TesterBeacon.BPM_AUTO_DETECT_STARTED) }
-        android.util.Log.i("BpmDetect", "autoDetectBpm start for ${track.title}")
+
         _autoDetectState.value = AutoDetectUiState.Detecting
         detectJob = viewModelScope.launch {
             try {
@@ -111,7 +111,7 @@ class BpmEditorViewModel @Inject constructor(
                     is BpmDetectionResult.Success -> {
                         _autoDetectState.value = AutoDetectUiState.Detected(result.bpm)
                         testerProgress.mark(TesterBeacon.BPM_AUTO_DETECT_SUCCEEDED)
-                        android.util.Log.i("BpmDetect", "autoDetect success bpm=${result.bpm} quality=${result.quality}")
+
                     }
                     is BpmDetectionResult.Failure -> {
                         android.util.Log.w("BpmDetect", "autoDetect failed reason=${result.reason}")

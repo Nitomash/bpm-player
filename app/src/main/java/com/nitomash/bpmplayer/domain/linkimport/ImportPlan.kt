@@ -35,6 +35,9 @@ data class ImportPlan(
 ) {
     val supportedFileCount: Int get() = files.size
     val unsupportedFileCount: Int get() = skippedFiles.size
+    val isSidecarOnly: Boolean get() = files.isNotEmpty() && files.all {
+        it.kind == ImportFileKind.SIDECAR
+    }
 
     val knownTotalBytes: Long? get() =
         if (files.isNotEmpty() && files.all { it.source.sizeBytes != null }) {

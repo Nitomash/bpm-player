@@ -71,12 +71,15 @@ class YandexDiskPublicLinkProvider @Inject constructor(
     }
 
     override suspend fun openDownload(file: RemoteFile): RemoteDownload {
+        return OkHttpRemoteDownload(api.open(resolvePlaybackUrl(file)))
+    }
+
+    override suspend fun resolvePlaybackUrl(file: RemoteFile): String {
         val (publicKey, path) = YandexResourceId.decode(file.remoteId)
-        val href = api.downloadHref(
+        return api.downloadHref(
             publicKey,
             path ?: throw PublicLinkException.Protocol("missing file path"),
         )
-        return OkHttpRemoteDownload(api.open(href))
     }
 
     private companion object {

@@ -10,11 +10,27 @@ import androidx.room.PrimaryKey
     indices = [
         Index(value = ["status"]),
         Index(value = ["created_at_ms"]),
+        Index(value = ["chain_id"]),
+        Index(value = ["operation_id", "source_index"]),
     ],
 )
 data class ImportJobEntity(
     @PrimaryKey
     val id: String,
+    @ColumnInfo(name = "chain_id")
+    val chainId: String,
+    @ColumnInfo(name = "operation_id", defaultValue = "''")
+    val operationId: String = "",
+    @ColumnInfo(name = "source_index", defaultValue = "0")
+    val sourceIndex: Int = 0,
+    @ColumnInfo(defaultValue = "'NEW'")
+    val origin: String = "NEW",
+    @ColumnInfo(defaultValue = "0")
+    val online: Boolean = false,
+    @ColumnInfo(name = "target_directory_uri")
+    val targetDirectoryUri: String? = null,
+    @ColumnInfo(name = "offline_track_id")
+    val offlineTrackId: Long? = null,
     @ColumnInfo(name = "source_link")
     val sourceLink: String?,
     @ColumnInfo(name = "provider_id")
@@ -34,6 +50,8 @@ data class ImportJobEntity(
     val createdAtMs: Long,
     @ColumnInfo(name = "updated_at_ms")
     val updatedAtMs: Long,
+    @ColumnInfo(name = "added_tracks", defaultValue = "0")
+    val addedTracks: Int = 0,
     @ColumnInfo(name = "downloaded_files")
     val downloadedFiles: Int,
     @ColumnInfo(name = "skipped_files")

@@ -127,7 +127,7 @@ class BundleExportPlannerTest {
         fileName = fileName,
         relativePath = fileName,
         folderRootUri = "",
-        accessUri = "",
+        resources = emptyList(),
         artist = artist,
         durationMs = durationMs,
         bpm = bpm,

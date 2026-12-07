@@ -28,6 +28,7 @@ enum class MassBpmScope { ALL, UNDEFINED_ONLY }
 @Composable
 fun MassBpmSetupDialog(
     folders: List<FolderEntity>,
+    rootName: String?,
     onNext: (scope: MassBpmScope, folderIds: Set<Long>) -> Unit,
     onDismiss: () -> Unit,
     initialFolderIds: Set<Long> = emptySet(),
@@ -71,6 +72,7 @@ fun MassBpmSetupDialog(
                 }
                 FolderMultiSelector(
                     folders = folders,
+                    rootName = rootName,
                     allSelected = allFolders,
                     selectedIds = selectedFolderIds,
                     onAllSelected = {

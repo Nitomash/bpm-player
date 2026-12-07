@@ -55,6 +55,7 @@ import com.nitomash.bpmplayer.ui.importlink.IMPORT_ARG_LINKS
 import com.nitomash.bpmplayer.ui.importlink.IMPORT_ROUTE
 import com.nitomash.bpmplayer.ui.importlink.IMPORT_ROUTE_PATTERN
 import com.nitomash.bpmplayer.ui.importlink.ImportNavigation
+import com.nitomash.bpmplayer.ui.importlink.ImportOpenRequest
 import com.nitomash.bpmplayer.ui.importlink.ImportScreen
 import com.nitomash.bpmplayer.ui.importlink.importRoute
 import com.nitomash.bpmplayer.ui.library.LibraryScreen
@@ -84,6 +85,11 @@ fun BpmPlayerApp(
     var pendingPlaylistId by rememberSaveable { mutableStateOf<Long?>(null) }
     var pendingGeneratedPlaylist by rememberSaveable { mutableStateOf(false) }
     var handledImportRequestId by rememberSaveable { mutableStateOf(0L) }
+    var pendingCollectionRequestId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var pendingCollectionLinks by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    val pendingCollectionRequest = pendingCollectionRequestId?.let { requestId ->
+        ImportOpenRequest(jobId = null, links = pendingCollectionLinks, id = requestId)
+    }
 
     val nestedOffsetPx = rememberNestedOffsetPx()
     val importRequest by importNavigation.openRequests.collectAsStateWithLifecycle(initialValue = null)
@@ -96,7 +102,13 @@ fun BpmPlayerApp(
         val request = importRequest ?: return@LaunchedEffect
         if (request.id == handledImportRequestId) return@LaunchedEffect
         handledImportRequestId = request.id
-        navController.navigate(importRoute(request.jobId, links = request.links)) { launchSingleTop = true }
+        if (request.links.isNotEmpty()) {
+            pendingCollectionRequestId = request.id
+            pendingCollectionLinks = request.links
+            navController.navigate(IMPORT_ROUTE) { launchSingleTop = true }
+        } else {
+            navController.navigate(importRoute(request.jobId)) { launchSingleTop = true }
+        }
     }
 
     fun markDestination(destination: TopLevelDestination) {
@@ -298,6 +310,13 @@ fun BpmPlayerApp(
                     ImportScreen(
                         showLinkHandlingHint = showLinkHandlingHint,
                         linkHandlingHintDismissed = importHintDismissed,
+                        collectionRequest = pendingCollectionRequest,
+                        onCollectionRequestHandled = { requestId ->
+                            if (pendingCollectionRequestId == requestId) {
+                                pendingCollectionRequestId = null
+                                pendingCollectionLinks = emptyList()
+                            }
+                        },
                         onOpenLinkHandlingSettings = onOpenLinkHandlingSettings,
                         onDismissLinkHandlingHint = onDismissImportHint,
                         onBack = { if (entry.isForeground() && entry === navController.currentBackStackEntry && entry.savedStateHandle.get<Boolean>("popped") != true) { entry.savedStateHandle["popped"] = true; navController.popBackStack() } },

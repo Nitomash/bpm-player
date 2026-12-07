@@ -54,21 +54,25 @@ class SidecarStore @Inject constructor(
             val tmpName = ".$fileName.tmp"
             val exported = records.count(SidecarTrackRecord::hasPayload)
             try {
+
                 scanner.listChildren(treeUri).forEach { (uri, name) ->
                     val isOwnSidecar = name.startsWith("$baseName.") && name.endsWith(".$SIDECAR_EXTENSION")
                     val isOwnStaleTmp = name.startsWith(".$baseName.") && name.endsWith(".tmp")
                     if (isOwnSidecar || isOwnStaleTmp) {
+
                         runCatching { DocumentsContract.deleteDocument(contentResolver, uri) }
                             .onFailure { Log.w(TAG, "cleanup delete failed for $name", it) }
                     }
                 }
                 val rootDocumentId = FolderScanner.startingDocumentId(treeUri)
                 val rootDocumentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, rootDocumentId)
+
                 val tmpUri = DocumentsContract.createDocument(contentResolver, rootDocumentUri, SIDECAR_MIME, tmpName)
                     ?: run {
                         Log.w(TAG, "createDocument failed for $fileName")
                         return@withContext
                     }
+
                 val wrote = contentResolver.openOutputStream(tmpUri, "wt")?.use { output ->
                     val writer = BufferedWriter(OutputStreamWriter(output, Charsets.UTF_8), WRITE_BUFFER_CHARS)
                     SidecarCodec.encodeTo(records, writer)
@@ -79,11 +83,12 @@ class SidecarStore @Inject constructor(
                     Log.w(TAG, "openOutputStream failed for $tmpName")
                     return@withContext
                 }
+
                 val renamed = runCatching {
                     DocumentsContract.renameDocument(contentResolver, tmpUri, fileName)
                 }.getOrNull()
                 if (renamed == null) Log.w(TAG, "rename failed for $fileName")
-                Log.i(TAG, "writeSidecar done for $folderName ($exported records)")
+
             } catch (e: Exception) {
                 Log.e(TAG, "writeSidecar failed for $folderName", e)
             }

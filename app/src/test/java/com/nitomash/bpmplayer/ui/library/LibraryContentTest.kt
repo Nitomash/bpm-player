@@ -116,6 +116,20 @@ class LibraryContentTest {
         assertEquals(first, second)
     }
 
+    @Test
+    fun `network playback status comes from source state`() {
+        val content = buildLibraryContent(
+            folders = folders,
+            tracks = listOf(track(10, 1, "Alpha")),
+            query = "",
+            sortByFolder = emptyMap(),
+            networkPlaybackTrackIds = setOf(10L),
+        )
+
+        assertTrue(content.isNetworkPlayback(10L))
+        assertFalse(content.isNetworkPlayback(11L))
+    }
+
     private fun folder(id: Long, name: String) = FolderEntity(
         id = id,
         rootUri = "uri/$id",

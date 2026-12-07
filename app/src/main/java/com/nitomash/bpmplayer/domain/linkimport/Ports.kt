@@ -10,6 +10,9 @@ interface PublicLinkProvider {
     suspend fun listChildren(directory: RemoteDirectory, pageToken: String?): RemotePage
 
     suspend fun openDownload(file: RemoteFile): RemoteDownload
+
+    suspend fun resolvePlaybackUrl(file: RemoteFile): String =
+        throw PublicLinkException.Protocol("playback is not supported")
 }
 
 interface PublicLinkProviderRegistry {

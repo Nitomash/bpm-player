@@ -16,6 +16,7 @@ import com.nitomash.bpmplayer.domain.linkimport.ImportJobUpdate
 import com.nitomash.bpmplayer.domain.linkimport.ImportLimits
 import com.nitomash.bpmplayer.domain.linkimport.ImportNameKey
 import com.nitomash.bpmplayer.domain.linkimport.ImportOutcome
+import com.nitomash.bpmplayer.domain.linkimport.ImportOrigin
 import com.nitomash.bpmplayer.domain.linkimport.ImportPlanBuilder
 import com.nitomash.bpmplayer.domain.linkimport.ImportProgress
 import com.nitomash.bpmplayer.domain.linkimport.PlannedFile
@@ -28,7 +29,6 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -58,7 +58,9 @@ class ImportOrchestrator @Inject constructor(
 
         jobStore.update(jobId, ImportJobUpdate(status = ImportJobStatus.PLANNING))
         val source = provider.inspect(link)
+        jobStore.update(jobId, ImportJobUpdate(sourceName = source.displayName))
         val plan = planBuilder.build(source, limits)
+        if (plan.supportedFileCount == 0) throw PublicLinkException.Protocol("no supported files")
 
         val targetDir = if (!targetDirectoryUri.isNullOrBlank()) {
             targetDirectoryUri
@@ -90,6 +92,7 @@ class ImportOrchestrator @Inject constructor(
         }
 
         var counters = ImportCounters()
+        val operationId = jobStore.get(jobId)?.operationId?.takeIf { it.isNotBlank() } ?: jobId.value
         var lastCancelCheckMs = 0L
         val downloadedUris = mutableMapOf<String, String>()
         val entryCache = mutableMapOf<String, MutableMap<String, MutableList<ImportEntry>>>()
@@ -107,14 +110,21 @@ class ImportOrchestrator @Inject constructor(
             ensureNotCancelled(jobId)
             val parent = directoryUris[RelativeImportPath.parentOf(file.relativePath).value] ?: targetDir
             val name = RelativeImportPath.nameOf(file.relativePath)
+            if (removeInterruptedTemporaryFile(destination, parent, name, operationId, entriesOf(parent).values.flatten())) {
+                entryCache.remove(parent)
+            }
             val remoteSize = file.source.sizeBytes
+            if (entriesOf(parent)[ImportNameKey.of(name)] == null &&
+                restoreInterruptedPublication(destination, parent, name, entriesOf(parent).values.flatten())
+            ) entryCache.remove(parent)
             val present = entriesOf(parent)[ImportNameKey.of(name)]?.let { matches ->
                 if (matches.size != 1) {
                     throw PublicLinkException.Protocol("ambiguous local file name: $name")
                 }
                 matches.single()
             }
-            val upToDate = present != null && remoteSize != null && present.size == remoteSize
+            val upToDate = present != null && remoteSize != null && present.size == remoteSize &&
+                verifier.verify(present.uri, file.kind)
             if (upToDate) {
                 counters = counters.fileAlreadyPresent()
                 downloadedUris[file.relativePath.value] = present!!.uri
@@ -141,17 +151,28 @@ class ImportOrchestrator @Inject constructor(
                 )
                 continue
             }
-            val partName = "$name.${UUID.randomUUID()}.part"
+            val partName = temporaryFileName(name, operationId)
             val part = destination.createFile(parent, partName, mimeOf(file))
             var finished = false
+            var copiedBytes = 0L
+            var lastStoredProgressMs = 0L
             try {
+                jobStore.update(jobId, ImportJobUpdate(currentPath = file.relativePath.value))
                 destination.openOutput(part).use { output ->
                     provider.openDownload(file.source).use { download ->
                         download.copyTo(output) { bytes ->
+                            copiedBytes = bytes
                             val now = System.currentTimeMillis()
                             if (now - lastCancelCheckMs >= CANCEL_CHECK_INTERVAL_MS) {
                                 lastCancelCheckMs = now
                                 ensureNotCancelled(jobId)
+                            }
+                            if (now - lastStoredProgressMs >= PROGRESS_STORE_INTERVAL_MS) {
+                                lastStoredProgressMs = now
+                                jobStore.update(jobId, ImportJobUpdate(
+                                    currentPath = file.relativePath.value,
+                                    downloadedBytes = counters.downloadedBytes + bytes,
+                                ))
                             }
                             onProgress(
                                 ImportProgress(
@@ -165,11 +186,14 @@ class ImportOrchestrator @Inject constructor(
                         }
                     }
                 }
+                if (remoteSize != null && copiedBytes != remoteSize) {
+                    throw PublicLinkException.Protocol("downloaded file size does not match source")
+                }
                 if (!verifier.verify(part, file.kind)) {
                     counters = counters.fileRejected()
                     jobStore.update(
                         jobId,
-                        ImportJobUpdate(skippedFiles = counters.skippedFiles),
+                        ImportJobUpdate(skippedFiles = counters.skippedFiles, downloadedBytes = counters.downloadedBytes),
                     )
                     onProgress(
                         ImportProgress(
@@ -182,19 +206,14 @@ class ImportOrchestrator @Inject constructor(
                     )
                     continue
                 }
-                if (present != null && !destination.delete(present.uri)) {
-                    throw PublicLinkException.Protocol("cannot replace existing file")
-                }
+                val published = publishDownloadedFile(destination, parent, part, name, present?.uri)
                 if (present != null) entriesOf(parent).remove(ImportNameKey.of(name))
-                if (!destination.rename(part, name)) {
-                    throw PublicLinkException.Protocol("cannot rename downloaded file")
-                }
                 finished = true
-                downloadedUris[file.relativePath.value] = part
+                downloadedUris[file.relativePath.value] = published
                 entriesOf(parent)[ImportNameKey.of(name)] = mutableListOf(
-                    ImportEntry(name, part, file.source.sizeBytes),
+                    ImportEntry(name, published, file.source.sizeBytes),
                 )
-                counters = counters.fileDownloaded(file.source.sizeBytes)
+                counters = counters.fileDownloaded(copiedBytes)
                 jobStore.update(
                     jobId,
                     ImportJobUpdate(
@@ -217,21 +236,38 @@ class ImportOrchestrator @Inject constructor(
         ensureNotCancelled(jobId)
         jobStore.update(jobId, ImportJobUpdate(status = ImportJobStatus.INDEXING))
         val scanResult = musicRepository.addFolder(Uri.parse(targetDir))
+        ensureNotCancelled(jobId)
         musicRepository.addSourceLinks(scanResult.folderId, listOf(link))
+        ensureNotCancelled(jobId)
+        if (jobStore.get(jobId)?.origin == ImportOrigin.UPDATE) {
+            val localSizes = mutableMapOf<String, Long>()
+            downloadedUris.values.distinct().forEach { uri ->
+                ensureNotCancelled(jobId)
+                destination.sizeOf(uri)?.let { localSizes[uri] = it }
+            }
+            musicRepository.linkRemoteTracks(
+                scanResult.folderId,
+                plan.files.filter { it.kind == ImportFileKind.AUDIO },
+                localSizes,
+            )
+        }
+        ensureNotCancelled(jobId)
         val importedPlaylists = playlistImport.import(plan.files, downloadedUris)
+        ensureNotCancelled(jobId)
 
         jobStore.update(
             jobId,
             ImportJobUpdate(
-                status = ImportJobStatus.COMPLETED,
+                status = if (totalSkipped > 0) ImportJobStatus.COMPLETED_WITH_ERRORS else ImportJobStatus.COMPLETED,
                 destinationUri = targetDir,
                 folderId = scanResult.folderId,
+                addedTracks = plan.files.count { it.kind == ImportFileKind.AUDIO && it.relativePath.value in downloadedUris },
                 downloadedFiles = counters.downloadedFiles,
                 skippedFiles = totalSkipped,
                 upToDateFiles = counters.upToDateFiles,
-                clearLink = true,
             ),
         )
+        if (totalSkipped > 0) return ImportOutcome.CompletedWithErrors
         return ImportOutcome.Success(
             folderId = scanResult.folderId,
             destinationUri = targetDir,
@@ -244,7 +280,7 @@ class ImportOrchestrator @Inject constructor(
 
     private suspend fun ensureNotCancelled(jobId: ImportJobId) {
         currentCoroutineContext().ensureActive()
-        if (jobStore.getStatus(jobId) == ImportJobStatus.CANCELLED) {
+        if (jobStore.getStatus(jobId) in setOf(ImportJobStatus.CANCELLING, ImportJobStatus.CANCELLED)) {
             throw CancellationException("import cancelled")
         }
     }
@@ -257,5 +293,6 @@ class ImportOrchestrator @Inject constructor(
 
     private companion object {
         const val CANCEL_CHECK_INTERVAL_MS = 500L
+        const val PROGRESS_STORE_INTERVAL_MS = 1_000L
     }
 }

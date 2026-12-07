@@ -41,6 +41,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
@@ -73,8 +74,13 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nitomash.bpmplayer.R
 import com.nitomash.bpmplayer.data.db.entity.FolderEntity
+import com.nitomash.bpmplayer.data.db.entity.FolderKind
+import com.nitomash.bpmplayer.data.db.entity.TrackEntity
+import com.nitomash.bpmplayer.data.music.OfflineTrackState
 import com.nitomash.bpmplayer.data.music.SIDECAR_EXTENSION
 import com.nitomash.bpmplayer.data.music.SIDECAR_MIME
+import com.nitomash.bpmplayer.data.music.collectionDisplayPath
+import com.nitomash.bpmplayer.data.music.collectionLeafName
 import com.nitomash.bpmplayer.data.music.safeFileName
 import com.nitomash.bpmplayer.domain.sharing.CollectionShareLink
 import com.nitomash.bpmplayer.ui.common.AddToPlaylistDropdown
@@ -101,6 +107,7 @@ fun LibraryScreen(
     modifier: Modifier = Modifier,
 ) {
     val foldersOrNull by viewModel.folders.collectAsStateWithLifecycle()
+    val libraryRootName by viewModel.libraryRootName.collectAsStateWithLifecycle()
     val libraryContent by viewModel.content.collectAsStateWithLifecycle()
     val folders = foldersOrNull.orEmpty()
     val isScanning by viewModel.isScanning.collectAsStateWithLifecycle()
@@ -114,11 +121,14 @@ fun LibraryScreen(
     val filterQuery by viewModel.filterQuery.collectAsStateWithLifecycle()
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
     val menuTrackId by viewModel.menuTrackId.collectAsStateWithLifecycle()
+    val menuTrackStorageState by viewModel.menuTrackStorageState.collectAsStateWithLifecycle()
     val containing by viewModel.playlistsContainingMenuTrack.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val shareErrorScope = rememberCoroutineScope()
     val context = LocalContext.current
+    fun folderPath(folder: FolderEntity): String = collectionDisplayPath(libraryRootName, folder.storagePath)
     var folderToDelete by remember { mutableStateOf<FolderEntity?>(null) }
+    var folderToRename by remember { mutableStateOf<FolderEntity?>(null) }
     var moreMenuOpen by remember { mutableStateOf(false) }
     var addMenuOpen by remember { mutableStateOf(false) }
     var showMassSetup by remember { mutableStateOf(false) }
@@ -127,6 +137,9 @@ fun LibraryScreen(
     var exportTargetFolder by remember { mutableStateOf<FolderEntity?>(null) }
     var bpmPromptArgs by remember { mutableStateOf<LibraryViewModel.SuggestBpmArgs?>(null) }
     var bpmPromptDontShow by remember { mutableStateOf(false) }
+    var trackActionsMenuOpen by remember { mutableStateOf(false) }
+    var playlistPickerTrackId by remember { mutableStateOf<Long?>(null) }
+    var offlineCopyToRemove by remember { mutableStateOf<TrackEntity?>(null) }
 
     LaunchedEffect(Unit) {
         viewModel.error.collect { detail ->
@@ -377,15 +390,17 @@ fun LibraryScreen(
                                     item(key = "folder-${folder.id}") {
                                         FolderHeader(
                                             folder = folder,
+                                            folderPath = folderPath(folder),
                                             trackCount = library.countOf(folder.id),
                                             sort = folderSort[folder.id] ?: TrackSort.BY_NAME,
                                             expanded = !collapsed,
-                                            refreshEnabled = !isScanning,
-                                            sidecarEnabled = !isScanning && !sidecarBusy,
+                                            refreshEnabled = !isScanning && folder.rootUri.startsWith("content://"),
+                                            sidecarEnabled = !isScanning && !sidecarBusy && folder.rootUri.startsWith("content://"),
                                             onToggle = { viewModel.toggleFolderCollapsed(folder.id) },
                                             onRefresh = { viewModel.rescanFolder(folder.id) },
                                             onSortChange = { viewModel.setFolderSort(folder.id, it) },
                                             onDelete = { folderToDelete = folder },
+                                            onRename = { folderToRename = folder },
                                             onImportInfo = {
                                                 importTargetFolder = folder
                                                 importFilePicker.launch(arrayOf("*/*"))
@@ -393,7 +408,7 @@ fun LibraryScreen(
                                             onExportInfo = {
                                                 exportTargetFolder = folder
                                                 exportDocumentCreator.launch(
-                                                    "${safeFileName(folder.displayName)}.$SIDECAR_EXTENSION",
+                                                    "${safeFileName(collectionLeafName(folder.storagePath))}.$SIDECAR_EXTENSION",
                                                 )
                                             },
                                             onUpdateNetwork = { onOpenImportUpdate(folder.id) },
@@ -419,15 +434,65 @@ fun LibraryScreen(
                                                         viewModel.markTrackEditorOpened()
                                                         editorViewModel.open(track)
                                                     },
-                                                    onLongClick = { viewModel.openPlaylistMenu(track.id) },
+                                                    onLongClick = {
+                                                        viewModel.openPlaylistMenu(track.id)
+                                                        trackActionsMenuOpen = true
+                                                    },
+                                                    trailing = {
+                                                        if (library.isNetworkPlayback(track.id)) {
+                                                            Icon(
+                                                                imageVector = Icons.Filled.Public,
+                                                                contentDescription = null,
+                                                                modifier = Modifier.size(18.dp),
+                                                                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                                                            )
+                                                        }
+                                                    },
                                                 )
+                                                DropdownMenu(
+                                                    expanded = menuTrackId == track.id && trackActionsMenuOpen,
+                                                    onDismissRequest = {
+                                                        trackActionsMenuOpen = false
+                                                        viewModel.closePlaylistMenu()
+                                                    },
+                                                ) {
+                                                    DropdownMenuItem(
+                                                        text = { Text(stringResource(R.string.player_add_to_playlist)) },
+                                                        onClick = {
+                                                            trackActionsMenuOpen = false
+                                                            playlistPickerTrackId = track.id
+                                                        },
+                                                    )
+                                                    when (menuTrackStorageState) {
+                                                        OfflineTrackState.ONLINE -> DropdownMenuItem(
+                                                            text = { Text(stringResource(R.string.editor_download_offline)) },
+                                                            onClick = {
+                                                                trackActionsMenuOpen = false
+                                                                viewModel.downloadOfflineCopy(track.id)
+                                                                viewModel.closePlaylistMenu()
+                                                            },
+                                                        )
+                                                        OfflineTrackState.DOWNLOADED -> DropdownMenuItem(
+                                                            text = { Text(stringResource(R.string.editor_keep_online)) },
+                                                            onClick = {
+                                                                trackActionsMenuOpen = false
+                                                                offlineCopyToRemove = track
+                                                            },
+                                                        )
+                                                        OfflineTrackState.UNAVAILABLE -> Unit
+                                                    }
+                                                }
                                                 AddToPlaylistDropdown(
-                                                    expanded = menuTrackId == track.id,
+                                                    expanded = playlistPickerTrackId == track.id,
                                                     playlists = playlists,
                                                     containing = containing,
-                                                    onDismiss = viewModel::closePlaylistMenu,
+                                                    onDismiss = {
+                                                        playlistPickerTrackId = null
+                                                        viewModel.closePlaylistMenu()
+                                                    },
                                                     onToggle = { playlistId ->
                                                         viewModel.toggleTrackInPlaylist(track.id, playlistId)
+                                                        playlistPickerTrackId = null
                                                         viewModel.closePlaylistMenu()
                                                     },
                                                 )
@@ -461,9 +526,32 @@ fun LibraryScreen(
         )
     }
 
+    offlineCopyToRemove?.let { track ->
+        AlertDialog(
+            onDismissRequest = { offlineCopyToRemove = null },
+            title = { Text(stringResource(R.string.editor_remove_offline_title)) },
+            text = { Text(stringResource(R.string.editor_remove_offline_message, track.title)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    offlineCopyToRemove = null
+                    viewModel.removeOfflineCopy(track.id)
+                    viewModel.closePlaylistMenu()
+                }) {
+                    Text(stringResource(R.string.action_delete_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { offlineCopyToRemove = null }) {
+                    Text(stringResource(R.string.editor_cancel))
+                }
+            },
+        )
+    }
+
     if (showMassSetup) {
         MassBpmSetupDialog(
             folders = folders,
+            rootName = libraryRootName,
             onNext = { scope, folderIds ->
                 showMassSetup = false
                 onOpenMassBpm(scope, folderIds)
@@ -477,7 +565,14 @@ fun LibraryScreen(
         AlertDialog(
             onDismissRequest = { folderToDelete = null },
             title = { Text(stringResource(R.string.folder_delete_confirm_title)) },
-            text = { Text(stringResource(R.string.folder_delete_confirm_message, folder.displayName)) },
+            text = {
+                Text(
+                    stringResource(
+                        R.string.folder_delete_confirm_message,
+                        folderPath(folder),
+                    ),
+                )
+            },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.removeFolder(folder.id)
@@ -488,6 +583,33 @@ fun LibraryScreen(
             },
             dismissButton = {
                 TextButton(onClick = { folderToDelete = null }) {
+                    Text(stringResource(R.string.editor_cancel))
+                }
+            },
+        )
+    }
+
+    folderToRename?.let { folder ->
+        var value by remember(folder.id) { mutableStateOf(collectionLeafName(folder.storagePath)) }
+        AlertDialog(
+            onDismissRequest = { folderToRename = null },
+            title = { Text(stringResource(R.string.folder_rename_title)) },
+            text = {
+                OutlinedTextField(
+                    value = value,
+                    onValueChange = { value = it },
+                    label = { Text(stringResource(R.string.folder_rename_label)) },
+                    singleLine = true,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.renameFolder(folder.id, value)
+                    folderToRename = null
+                }) { Text(stringResource(R.string.editor_save)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { folderToRename = null }) {
                     Text(stringResource(R.string.editor_cancel))
                 }
             },
@@ -582,6 +704,7 @@ private fun EmptyLibrary(modifier: Modifier = Modifier) {
 @Composable
 private fun FolderHeader(
     folder: FolderEntity,
+    folderPath: String,
     trackCount: Int,
     sort: TrackSort,
     expanded: Boolean,
@@ -591,6 +714,7 @@ private fun FolderHeader(
     onRefresh: () -> Unit,
     onSortChange: (TrackSort) -> Unit,
     onDelete: () -> Unit,
+    onRename: () -> Unit,
     onImportInfo: () -> Unit,
     onExportInfo: () -> Unit,
     onUpdateNetwork: () -> Unit,
@@ -622,7 +746,7 @@ private fun FolderHeader(
             )
             Column(modifier = Modifier.padding(start = 8.dp)) {
                 val title = buildAnnotatedString {
-                    append(folder.displayName)
+                    append(folderPath)
                     if (hasSourceLinks) {
                         append(' ')
                         appendInlineContent(globeInlineContent)
@@ -724,6 +848,7 @@ private fun FolderHeader(
                 }
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.library_detect_bpm)) },
+                    enabled = folder.rootUri.startsWith("content://"),
                     onClick = {
                         actionsMenuOpen = false
                         onDetectBpm()
@@ -743,6 +868,13 @@ private fun FolderHeader(
                     onClick = {
                         actionsMenuOpen = false
                         onExportInfo()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.folder_rename)) },
+                    onClick = {
+                        actionsMenuOpen = false
+                        onRename()
                     },
                 )
                 DropdownMenuItem(

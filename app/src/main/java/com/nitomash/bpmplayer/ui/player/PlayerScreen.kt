@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Shuffle
@@ -39,6 +40,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
@@ -65,6 +67,7 @@ import androidx.media3.common.Player
 import com.nitomash.bpmplayer.R
 import com.nitomash.bpmplayer.data.db.entity.TrackEntity
 import com.nitomash.bpmplayer.data.player.TempoAdjustment
+import com.nitomash.bpmplayer.data.player.PlaybackSourceState
 import com.nitomash.bpmplayer.data.playlist.PlaylistSummary
 import com.nitomash.bpmplayer.ui.common.AddToPlaylistDropdown
 import com.nitomash.bpmplayer.ui.common.LoadingPlaceholder
@@ -142,6 +145,8 @@ fun PlayerScreen(
                     val isPreview by viewModel.isPreview.collectAsStateWithLifecycle()
                     val currentTitle by viewModel.currentTitle.collectAsStateWithLifecycle()
                     val currentBpm by viewModel.currentBpm.collectAsStateWithLifecycle()
+                    val playbackSourceState by viewModel.playbackSourceState.collectAsStateWithLifecycle()
+                    val isSeekPending by viewModel.isSeekPending.collectAsStateWithLifecycle()
                     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
                     val containing by viewModel.playlistsContainingCurrentTrack.collectAsStateWithLifecycle()
                     val isTempoAdjusted = appSettings.tempoAdjustmentEnabled &&
@@ -168,16 +173,37 @@ fun PlayerScreen(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             key(currentTitle) {
-                                Text(
-                                    text = currentTitle ?: stringResource(R.string.player_no_track),
-                                    style = MaterialTheme.typography.titleLarge,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .basicMarquee(repeatDelayMillis = 2000),
-                                )
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        text = currentTitle ?: stringResource(R.string.player_no_track),
+                                        style = MaterialTheme.typography.titleLarge,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .basicMarquee(repeatDelayMillis = 2000),
+                                    )
+                                    when {
+                                        playbackSourceState == PlaybackSourceState.RESOLVING || isSeekPending -> CircularProgressIndicator(
+                                            modifier = Modifier
+                                                .padding(start = 8.dp)
+                                                .size(18.dp),
+                                            strokeWidth = 2.dp,
+                                        )
+
+                                        playbackSourceState == PlaybackSourceState.NETWORK -> Icon(
+                                            imageVector = Icons.Filled.Public,
+                                            contentDescription = stringResource(R.string.player_source_network),
+                                            modifier = Modifier
+                                                .padding(start = 8.dp)
+                                                .size(18.dp),
+                                            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                                        )
+
+                                        else -> Unit
+                                    }
+                                }
                             }
                             val displayedBpm = currentBpm?.let { value ->
                                 if (appSettings.tempoAdjustmentEnabled) {
@@ -263,7 +289,7 @@ fun PlayerScreen(
                     SeekBarRow(
                         positionMs = viewModel.positionMs,
                         durationMs = viewModel.durationMs,
-                        onSeek = viewModel::seekTo,
+                        onSeek = viewModel::seekToFraction,
                     )
                 }
 
@@ -334,7 +360,7 @@ fun PlayerScreen(
 private fun SeekBarRow(
     positionMs: StateFlow<Long>,
     durationMs: StateFlow<Long>,
-    onSeek: (Long) -> Unit,
+    onSeek: (Float) -> Unit,
 ) {
     val position by positionMs.collectAsStateWithLifecycle()
     val duration by durationMs.collectAsStateWithLifecycle()
@@ -358,7 +384,7 @@ private fun SeekBarRow(
             onValueChange = { dragFraction = it },
             onValueChangeFinished = {
                 dragFraction?.let { fraction ->
-                    onSeek((fraction * duration).toLong())
+                    onSeek(fraction)
                 }
                 dragFraction = null
             },

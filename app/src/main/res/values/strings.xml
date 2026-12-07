@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="import_busy">Загружается другая коллекция. Повторите попытку позднее</string>
     <string name="app_name">BPM Player</string>
     <string name="link_handling_hint_title">Открытие ссылок</string>
     <string name="link_handling_hint_message">Чтобы был доступен удобный переход из внешних приложений для скачивания коллекций по ссылкам, нужно включить открытие поддерживаемых ссылок.</string>
@@ -93,6 +94,10 @@
     <string name="folder_remove">Удалить из аудиотеки</string>
     <string name="folder_delete_confirm_title">Удалить папку?</string>
     <string name="folder_delete_confirm_message">«%1$s» и все её треки будут удалены из аудиотеки. Файлы на устройстве останутся</string>
+    <string name="folder_delete_remote_confirm_message">«%1$s» и все её треки будут удалены из аудиотеки</string>
+    <string name="folder_rename">Переименовать</string>
+    <string name="folder_rename_title">Переименовать коллекцию</string>
+    <string name="folder_rename_label">Название коллекции</string>
     <string name="action_delete_confirm">Удалить</string>
     <string name="folder_delete_result">Успешно удалено. Метаданные треков сохранены в папке</string>
     <string name="folder_import_info">Импорт инфо</string>
@@ -120,6 +125,12 @@
     <string name="editor_detect_error_no_onsets">Бит не найден</string>
     <string name="editor_detect_error_weak">Бит определён неуверенно</string>
     <string name="editor_detect_error_internal">Что-то пошло не так</string>
+    <string name="editor_download_offline">Сохранить на устройстве</string>
+    <string name="editor_keep_online">Удалить с устройства</string>
+    <string name="editor_offline_working">Сохраняем копию…</string>
+    <string name="editor_offline_error">Не удалось изменить режим хранения трека</string>
+    <string name="editor_remove_offline_title">Удалить с устройства?</string>
+    <string name="editor_remove_offline_message">«%1$s» снова будет воспроизводиться из сети. Локальный файл будет удалён.</string>
 
     <string name="mass_title">Определение BPM</string>
     <string name="mass_setup_title">Массовое определение BPM</string>
@@ -231,6 +242,10 @@
     <string name="playlist_import_item_unmatched">%1$s: не найдено треков %2$d из %3$d</string>
 
     <string name="player_open_playlist">Открыть плейлист</string>
+    <string name="player_source_resolving">Подключение к источнику…</string>
+    <string name="player_source_local">Локально</string>
+    <string name="player_source_network">Из сети</string>
+    <string name="player_source_unavailable">Источник недоступен</string>
     <string name="player_add_to_playlist">Добавить в плейлист</string>
 
     <string name="settings_title">Настройки</string>
@@ -247,17 +262,13 @@
 
     <string name="about_title">О приложении</string>
     <string name="about_version">Версия: %1$s</string>
-    <string name="about_build_date">Дата сборки: %1$s</string>
-    <string name="about_made_with">Создано с помощью Big Pickle</string>
-    <string name="about_author">@nitomash</string>
-    <string name="about_contact">Связаться с автором:</string>
-    <string name="about_open_telegram">Открыть Telegram</string>
+    <string name="about_contact">Связаться с автором</string>
+    <string name="about_channel">Канал плеера</string>
     <string name="about_source">Исходный код</string>
-    <string name="about_source_url">github.com/Nitomash/bpm-player</string>
     <string name="about_open_source">Открыть репозиторий</string>
     <string name="about_license">Лицензия: GNU GPL v3.0</string>
     <string name="about_open_license">Открыть текст лицензии</string>
-    <string name="about_third_party">Используется TarsosDSP 2.5 (GPL-3.0). Подробности: THIRD_PARTY_NOTICES.md в репозитории.</string>
+    <string name="about_third_party">Используется TarsosDSP 2.5 (GPL-3.0).</string>
     <string name="about_privacy_policy">Политика конфиденциальности</string>
     <string name="about_open_privacy_policy">Открыть политику конфиденциальности</string>
     <string name="testing_menu">Тестирование</string>
@@ -280,19 +291,25 @@
     <string name="import_root_not_selected">Хранилище не выбрано</string>
     <string name="import_root_change">Изменить</string>
     <string name="import_root_value">Хранилище: %1$s</string>
+    <string name="import_source_number">Источник %1$d</string>
     <string name="import_info_title">Информация о загрузке</string>
     <string name="import_start">Скачать</string>
+    <string name="import_add_online">Добавить без скачивания</string>
     <string name="import_cancel">Отменить</string>
+    <string name="import_cancelling">Отмена…</string>
     <string name="import_resume">Возобновить</string>
     <string name="import_update_title">Обновление из сети</string>
     <string name="import_update_folder">Коллекция: %1$s</string>
     <string name="import_update_empty">У папки нет сохранённых ссылок</string>
     <string name="import_preview_summary">Файлов в коллекции: %1$d, папок: %2$d</string>
     <string name="import_progress">%1$d / %2$d</string>
+    <string name="import_downloaded_bytes">Скачано: %1$s</string>
     <string name="import_state_queued">В очереди</string>
     <string name="import_state_planning">Читаю структуру…</string>
     <string name="import_state_indexing">Добавляю в аудиотеку…</string>
+    <string name="import_state_added_tracks">Добавлено в коллекцию: %1$d</string>
     <string name="import_state_completed">Загружено: %1$d</string>
+    <string name="import_state_completed_with_errors">Завершено с ошибками. Можно повторить загрузку.</string>
     <string name="import_state_skipped">Пропущено: %1$d</string>
     <string name="import_state_up_to_date">Загружено ранее: %1$d</string>
     <string name="import_complete">Загрузка завершена</string>

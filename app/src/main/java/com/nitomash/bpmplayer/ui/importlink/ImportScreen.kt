@@ -3,6 +3,7 @@ package com.nitomash.bpmplayer.ui.importlink
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -56,6 +57,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nitomash.bpmplayer.R
 import com.nitomash.bpmplayer.data.db.entity.FolderEntity
+import com.nitomash.bpmplayer.data.music.collectionDisplayPath
 import com.nitomash.bpmplayer.domain.linkimport.ImportJobState
 import com.nitomash.bpmplayer.domain.sharing.CollectionShareLinks
 import com.nitomash.bpmplayer.ui.common.CompactOutlinedTextField
@@ -87,6 +89,8 @@ fun importRoute(
 fun ImportScreen(
     showLinkHandlingHint: Boolean,
     linkHandlingHintDismissed: Boolean,
+    collectionRequest: ImportOpenRequest?,
+    onCollectionRequestHandled: (Long) -> Unit,
     onOpenLinkHandlingSettings: () -> Unit,
     onDismissLinkHandlingHint: () -> Unit,
     onBack: () -> Unit,
@@ -101,6 +105,18 @@ fun ImportScreen(
         ActivityResultContracts.OpenDocumentTree(),
     ) { uri ->
         if (uri != null) viewModel.onRootPicked(uri)
+    }
+
+    LaunchedEffect(collectionRequest?.id) {
+        val request = collectionRequest ?: return@LaunchedEffect
+        viewModel.openSharedCollection(request.links)
+        onCollectionRequestHandled(request.id)
+    }
+
+    LaunchedEffect(viewModel) {
+        viewModel.busyEvents.collect {
+            Toast.makeText(context, R.string.import_busy, Toast.LENGTH_LONG).show()
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -196,20 +212,14 @@ fun ImportScreen(
                         if (state.isInspecting) {
                             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                         }
+                        ImportOperationButton(state, viewModel::cancelAll, viewModel::resumeAll)
                     }
                 }
                 itemsIndexed(
                     items = state.updateLinks,
                     key = { index, _ -> "update-link-$index" },
-                ) { _, item ->
-                    UpdateLinkCard(item = item)
-                }
-                item(key = "update_controls") {
-                    UpdateControls(
-                        state = state,
-                        onCancel = viewModel::cancelAll,
-                        onResume = viewModel::resumeAll,
-                    )
+                ) { index, item ->
+                    UpdateLinkCard(item = item, index = index)
                 }
             } else if (state.isCollectionMode) {
                 item(key = "collection_content") {
@@ -219,6 +229,7 @@ fun ImportScreen(
                         onTargetFolderPicked = viewModel::onTargetFolderPicked,
                         onRootPicked = { treeLauncher.launch(null) },
                         onStart = viewModel::startCollection,
+                        onAddOnline = viewModel::addOnlineCollectionFromSharedLink,
                         onCancel = viewModel::cancelAll,
                         onResume = viewModel::resumeAll,
                     )
@@ -226,8 +237,8 @@ fun ImportScreen(
                 itemsIndexed(
                     items = state.updateLinks,
                     key = { index, _ -> "collection-link-$index" },
-                ) { _, item ->
-                    UpdateLinkCard(item = item)
+                ) { index, item ->
+                    UpdateLinkCard(item = item, index = index)
                 }
             } else {
                 item(key = "new_import") {
@@ -235,6 +246,7 @@ fun ImportScreen(
                         CompactOutlinedTextField(
                             value = state.link,
                             onValueChange = viewModel::onLinkChange,
+                            readOnly = !state.canEdit,
                             label = stringResource(R.string.import_link_label),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -244,26 +256,41 @@ fun ImportScreen(
                         if (state.isSidecar) {
                             TargetFolderDropdown(
                                 folders = state.folders,
+                                rootName = state.root?.displayName,
                                 selectedFolderId = state.selectedFolderId,
                                 onSelect = viewModel::onTargetFolderPicked,
+                                enabled = state.canEdit,
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         } else {
                             CompactOutlinedTextField(
                                 value = state.folderName,
                                 onValueChange = viewModel::onFolderNameChange,
+                                readOnly = !state.canEdit,
                                 label = stringResource(R.string.import_folder_label),
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }
 
-                        Button(
-                            onClick = viewModel::start,
-                            enabled = state.canStart,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(stringResource(R.string.import_start))
+                        Column {
+                            Button(
+                                onClick = viewModel::start,
+                                enabled = state.canStart,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(stringResource(R.string.import_start))
+                            }
+
+                            TextButton(
+                                onClick = viewModel::addOnlineCollection,
+                                enabled = state.canAddOnlineCollection,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(stringResource(R.string.import_add_online))
+                            }
                         }
+
+                        ImportOperationButton(state, viewModel::cancel, viewModel::resume)
 
                         if (state.isInspecting) {
                             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
@@ -277,7 +304,7 @@ fun ImportScreen(
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Text(
-                                    text = state.sourceName
+                                    text = if (state.isOfflineOperation) stringResource(R.string.editor_download_offline) else state.sourceName
                                         ?: stringResource(R.string.import_info_title),
                                     style = MaterialTheme.typography.titleMedium,
                                 )
@@ -285,7 +312,7 @@ fun ImportScreen(
                                     RootInfoRow(
                                         rootName = state.root?.displayName
                                             ?: stringResource(R.string.import_root_not_selected),
-                                        canChange = !state.isRunning && !state.isInspecting,
+                                        canChange = state.canEdit && !state.isInspecting,
                                         onChange = { treeLauncher.launch(null) },
                                     )
                                     val preview = state.preview
@@ -300,24 +327,6 @@ fun ImportScreen(
                                     }
                                     val jobState = state.jobState
                                     if (jobState != null) JobStateContent(jobState)
-                                    if (state.isRunning) {
-                                        TextButton(onClick = viewModel::cancel) {
-                                            Text(
-                                                text = stringResource(R.string.import_cancel),
-                                                style = MaterialTheme.typography.bodyMedium,
-                                            )
-                                        }
-                                    } else if (jobState is ImportJobState.Cancelled ||
-                                        jobState is ImportJobState.Failed
-                                    ) {
-                                        Button(
-                                            onClick = viewModel::start,
-                                            enabled = state.canResume,
-                                            modifier = Modifier.fillMaxWidth(),
-                                        ) {
-                                            Text(stringResource(R.string.import_resume))
-                                        }
-                                    }
                                 }
                             }
                         }
@@ -344,16 +353,19 @@ private fun ErrorText(state: ImportUiState) {
 @Composable
 private fun TargetFolderDropdown(
     folders: List<FolderEntity>,
+    rootName: String?,
     selectedFolderId: Long?,
     onSelect: (Long) -> Unit,
+    enabled: Boolean = true,
     modifier: Modifier = Modifier,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    val selectedName = folders.firstOrNull { it.id == selectedFolderId }?.displayName
+    val selectedName = folders.firstOrNull { it.id == selectedFolderId }
+        ?.let { collectionDisplayPath(rootName, it.storagePath) }
         ?: stringResource(R.string.import_folder_select)
     ExposedDropdownMenuBox(
         expanded = expanded,
-        onExpandedChange = { expanded = it },
+        onExpandedChange = { if (enabled) expanded = it },
         modifier = modifier,
     ) {
         CompactOutlinedTextField(
@@ -364,7 +376,7 @@ private fun TargetFolderDropdown(
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
             modifier = Modifier
                 .fillMaxWidth()
-                .menuAnchor(MenuAnchorType.PrimaryNotEditable),
+                .menuAnchor(MenuAnchorType.PrimaryNotEditable, enabled = enabled),
         )
         ExposedDropdownMenu(
             expanded = expanded,
@@ -380,7 +392,7 @@ private fun TargetFolderDropdown(
             } else {
                 folders.forEach { folder ->
                     DropdownMenuItem(
-                        text = { Text(folder.displayName) },
+                        text = { Text(collectionDisplayPath(rootName, folder.storagePath)) },
                         onClick = {
                             onSelect(folder.id)
                             expanded = false
@@ -422,6 +434,7 @@ private fun RootInfoRow(
 @Composable
 private fun UpdateLinkCard(
     item: UpdateLinkState,
+    index: Int,
 ) {
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
@@ -429,7 +442,7 @@ private fun UpdateLinkCard(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                text = item.preview?.sourceName ?: stringResource(R.string.import_info_title),
+                text = item.sourceName ?: stringResource(R.string.import_source_number, index + 1),
                 style = MaterialTheme.typography.titleMedium,
             )
             ProvideTextStyle(MaterialTheme.typography.bodyMedium) {
@@ -457,31 +470,47 @@ private fun CollectionImportContent(
     onTargetFolderPicked: (Long) -> Unit,
     onRootPicked: () -> Unit,
     onStart: () -> Unit,
+    onAddOnline: () -> Unit,
     onCancel: () -> Unit,
     onResume: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        CompactOutlinedTextField(
-            value = state.folderName,
-            onValueChange = onFolderNameChange,
-            label = stringResource(R.string.import_folder_label),
-            modifier = Modifier.fillMaxWidth(),
-        )
-        if (state.isSidecar) {
-            TargetFolderDropdown(
-                folders = state.folders,
-                selectedFolderId = state.selectedFolderId,
-                onSelect = onTargetFolderPicked,
+        if (!state.isSidecar) {
+            CompactOutlinedTextField(
+                value = state.folderName,
+                onValueChange = onFolderNameChange,
+                readOnly = !state.canEdit,
+                label = stringResource(R.string.import_folder_label),
                 modifier = Modifier.fillMaxWidth(),
             )
         }
-        Button(
-            onClick = onStart,
-            enabled = state.canStartCollection,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(stringResource(R.string.import_start))
+        if (state.isSidecar) {
+            TargetFolderDropdown(
+                folders = state.folders,
+                rootName = state.root?.displayName,
+                selectedFolderId = state.selectedFolderId,
+                onSelect = onTargetFolderPicked,
+                enabled = state.canEdit,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
+        Column {
+            Button(
+                onClick = onStart,
+                enabled = state.canStartCollection,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.import_start))
+            }
+            TextButton(
+                onClick = onAddOnline,
+                enabled = state.canAddOnlineCollection,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.import_add_online))
+            }
+        }
+        ImportOperationButton(state, onCancel, onResume)
         if (state.isInspecting) {
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         }
@@ -494,40 +523,30 @@ private fun CollectionImportContent(
                 RootInfoRow(
                     rootName = state.root?.displayName
                         ?: stringResource(R.string.import_root_not_selected),
-                    canChange = !state.isRunning && !state.isInspecting,
+                    canChange = state.canEdit && !state.isInspecting,
                     onChange = onRootPicked,
                 )
             }
         }
-        UpdateControls(
-            state = state,
-            onCancel = onCancel,
-            onResume = onResume,
-        )
     }
 }
 
 @Composable
-private fun UpdateControls(
-    state: ImportUiState,
-    onCancel: () -> Unit,
-    onResume: () -> Unit,
-) {
-    val canResume = state.updateLinks.any { item ->
-        item.jobState is ImportJobState.Cancelled || item.jobState is ImportJobState.Failed
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (state.isRunning) {
-            TextButton(onClick = onCancel) {
-                Text(
-                    text = stringResource(R.string.import_cancel),
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-        } else if (canResume) {
-            Button(onClick = onResume, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.import_resume))
-            }
+private fun ImportOperationButton(state: ImportUiState, onCancel: () -> Unit, onResume: () -> Unit) {
+    if (state.showCancel) {
+        Button(
+            onClick = onCancel,
+            enabled = !state.isCancelling,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(stringResource(if (state.isCancelling) R.string.import_cancelling else R.string.import_cancel))
+        }
+    } else if (if (state.isUpdateMode || state.isCollectionMode) {
+            state.canEdit && !state.isInspecting && state.updateLinks.any { it.jobState.canResume() }
+        } else state.canResume
+    ) {
+        Button(onClick = onResume, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.import_resume))
         }
     }
 }
@@ -539,6 +558,10 @@ private fun JobStateContent(state: ImportJobState) {
         is ImportJobState.Planning -> Text(stringResource(R.string.import_state_planning))
         is ImportJobState.Downloading -> {
             Text(stringResource(R.string.import_progress, state.completedFiles, state.totalFiles))
+            if (state.downloadedBytes > 0) {
+                val size = android.text.format.Formatter.formatShortFileSize(LocalContext.current, state.downloadedBytes)
+                Text(stringResource(R.string.import_downloaded_bytes, size))
+            }
             if (state.currentPath.isNotBlank()) {
                 Text(state.currentPath)
             }
@@ -551,15 +574,24 @@ private fun JobStateContent(state: ImportJobState) {
         }
 
         is ImportJobState.Indexing -> Text(stringResource(R.string.import_state_indexing))
+        ImportJobState.Cancelling -> Text(stringResource(R.string.import_cancelling))
         is ImportJobState.Completed -> Column(
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
+            Text(stringResource(R.string.import_state_added_tracks, state.addedTracks))
             Text(stringResource(R.string.import_state_completed, state.downloadedFiles))
             Text(stringResource(R.string.import_state_skipped, state.skippedFiles))
             Text(stringResource(R.string.import_state_up_to_date, state.upToDateFiles))
         }
 
         is ImportJobState.Cancelled -> Text(stringResource(R.string.import_state_cancelled))
+        is ImportJobState.CompletedWithErrors -> Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(stringResource(R.string.import_state_completed_with_errors), color = MaterialTheme.colorScheme.error)
+            Text(stringResource(R.string.import_state_added_tracks, state.addedTracks))
+            Text(stringResource(R.string.import_state_completed, state.downloadedFiles))
+            Text(stringResource(R.string.import_state_skipped, state.skippedFiles))
+            Text(stringResource(R.string.import_state_up_to_date, state.upToDateFiles))
+        }
         is ImportJobState.Failed -> Text(
             stringResource(R.string.import_state_failed, state.message),
             color = MaterialTheme.colorScheme.error,

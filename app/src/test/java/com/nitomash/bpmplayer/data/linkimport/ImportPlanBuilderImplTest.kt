@@ -76,6 +76,13 @@ class ImportPlanBuilderImplTest {
     }
 
     @Test
+    fun `directory with only sidecar is classified as sidecar-only`() {
+        provider.pages["root"] = listOf(RemotePage(listOf(file("meta", "set.bpmmeta")), null))
+
+        assertTrue(build(dir("root", "Metadata")).isSidecarOnly)
+    }
+
+    @Test
     fun `nested directories and pages are traversed in order`() {
         provider.pages["root"] = listOf(
             RemotePage(listOf(file("f1", "a.mp3", 10), dir("d1", "Sub")), "1"),

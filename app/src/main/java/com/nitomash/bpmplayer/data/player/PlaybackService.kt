@@ -29,19 +29,14 @@ class PlaybackService : MediaSessionService() {
     @Inject
     lateinit var playbackSession: PlaybackSession
 
+    @Inject
+    lateinit var playbackCache: PlaybackCache
+
     private var mediaSession: MediaSession? = null
     private var exoPlayer: ExoPlayer? = null
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private val playerListener = object : Player.Listener {
-        override fun onPlaybackStateChanged(playbackState: Int) {
-            Log.i(TAG, "state changed: $playbackState (${PLAYBACK_STATES[playbackState]})")
-        }
-
-        override fun onIsPlayingChanged(isPlaying: Boolean) {
-            Log.i(TAG, "isPlaying=$isPlaying")
-        }
-
         override fun onPlayerError(error: PlaybackException) {
             Log.e(TAG, "player error: ${error.errorCodeName}: ${error.message}", error)
         }
@@ -50,6 +45,7 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         val player = ExoPlayer.Builder(this)
+            .setMediaSourceFactory(playbackCache.mediaSourceFactory)
             .setAudioAttributes(
                 AudioAttributes.Builder()
                     .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
@@ -72,7 +68,7 @@ class PlaybackService : MediaSessionService() {
                         mediaSession: MediaSession,
                         controller: MediaSession.ControllerInfo,
                     ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
-                        Log.i(TAG, "onPlaybackResumption requested by ${controller.packageName}")
+
                         val future = com.google.common.util.concurrent.SettableFuture.create<MediaSession.MediaItemsWithStartPosition>()
                         serviceScope.launch {
                             runCatching {
@@ -91,7 +87,7 @@ class PlaybackService : MediaSessionService() {
                 },
             )
             .build()
-        Log.i(TAG, "media session created with VirtualQueuePlayer")
+
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
@@ -119,16 +115,12 @@ class PlaybackService : MediaSessionService() {
     companion object {
         const val TAG = "BpmPlayerSvc"
 
-        private val PLAYBACK_STATES = mapOf(
-            Player.STATE_IDLE to "IDLE",
-            Player.STATE_BUFFERING to "BUFFERING",
-            Player.STATE_READY to "READY",
-            Player.STATE_ENDED to "ENDED",
-        )
     }
 }
 
+@androidx.annotation.OptIn(UnstableApi::class)
 fun PlayerTrack.toMediaItem(
+    uri: String = this.uri,
     playlistId: Long? = null,
     playlistTitle: String? = null,
 ): MediaItem {
@@ -138,6 +130,7 @@ fun PlayerTrack.toMediaItem(
     return MediaItem.Builder()
         .setMediaId(trackId.toString())
         .setUri(Uri.parse(uri))
+        .setCustomCacheKey("track-$trackId")
         .setMediaMetadata(metadata)
         .build()
 }

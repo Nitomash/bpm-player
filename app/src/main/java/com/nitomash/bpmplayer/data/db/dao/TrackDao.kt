@@ -13,6 +13,12 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface TrackDao {
 
+    @Query("UPDATE tracks SET relative_path = :path, file_name = :fileName, duplicate_key = :duplicateKey, access_uri = :accessUri WHERE id = :id")
+    suspend fun updatePath(id: Long, path: String, fileName: String, duplicateKey: String, accessUri: String)
+
+    @Query("UPDATE tracks SET access_uri = :accessUri WHERE id = :id")
+    suspend fun updateAccessUri(id: Long, accessUri: String)
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertTracks(tracks: List<TrackEntity>): List<Long>
 
@@ -105,6 +111,9 @@ interface TrackDao {
 
     @Query("UPDATE tracks SET bpm = :bpm, bpm_source = :bpmSource WHERE id = :trackId")
     suspend fun updateBpm(trackId: Long, bpm: Double, bpmSource: BpmSource)
+
+    @Query("UPDATE tracks SET duration_ms = :durationMs WHERE id = :trackId AND duration_ms <= 0")
+    suspend fun updateDurationIfUnknown(trackId: Long, durationMs: Long)
 
     @Transaction
     suspend fun updateBpmBatch(updates: List<Pair<Long, Double>>, bpmSource: BpmSource) {

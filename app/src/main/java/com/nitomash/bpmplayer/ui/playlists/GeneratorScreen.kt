@@ -96,6 +96,7 @@ fun GeneratorScreen(
     var selectedPlaylistIds by remember { mutableStateOf(initialInputs.selectedPlaylistIds) }
 
     val folders by viewModel.folders.collectAsStateWithLifecycle()
+    val libraryRootName by viewModel.libraryRootName.collectAsStateWithLifecycle()
     val generationPlaylists by viewModel.playlists.collectAsStateWithLifecycle()
     val order by viewModel.generatorOrder.collectAsStateWithLifecycle()
 
@@ -274,6 +275,7 @@ fun GeneratorScreen(
                             when (generationScope) {
                                 GenerationScope.FOLDERS -> FolderMultiSelector(
                                     folders = folders,
+                                    rootName = libraryRootName,
                                     allSelected = allFolders,
                                     selectedIds = selectedFolderIds,
                                     onAllSelected = {

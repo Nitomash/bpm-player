@@ -69,6 +69,8 @@ class PlayerViewModel @Inject constructor(
     val positionMs = playbackSession.positionMs
     val durationMs = playbackSession.durationMs
     val currentTrackId = playbackSession.currentTrackId
+    val playbackSourceState = playbackSession.playbackSourceState
+    val isSeekPending = playbackSession.isSeekPending
     val currentPlaylistId = playbackSession.currentPlaylistId
     val isGeneratedQueue = playbackSession.isGeneratedQueue
     val gapRemainingMs = playbackSession.gapRemainingMs
@@ -218,6 +220,11 @@ class PlayerViewModel @Inject constructor(
     fun seekTo(positionMs: Long) {
         viewModelScope.launch { testerProgress.mark(TesterBeacon.PLAYER_SEEK_USED) }
         playbackSession.seekTo(positionMs)
+    }
+
+    fun seekToFraction(fraction: Float) {
+        viewModelScope.launch { testerProgress.mark(TesterBeacon.PLAYER_SEEK_USED) }
+        playbackSession.seekToFraction(fraction)
     }
 
     fun isRepeatOn(mode: Int) = mode != Player.REPEAT_MODE_OFF

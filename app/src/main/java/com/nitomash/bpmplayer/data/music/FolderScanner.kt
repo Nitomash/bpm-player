@@ -33,10 +33,10 @@ class FolderScanner @Inject constructor(
 
     suspend fun scan(treeUri: Uri): List<TrackDraft> = withContext(Dispatchers.IO) {
         val rootDocumentId = startingDocumentId(treeUri)
-        Log.i(scannerLogTag, "Scan started: $treeUri, rootId=$rootDocumentId")
+
         val drafts = mutableListOf<TrackDraft>()
         collectAudio(treeUri, rootDocumentId, "", drafts, rootDocumentId)
-        Log.i(scannerLogTag, "Scan finished: ${drafts.size} tracks")
+
         drafts
     }
 
@@ -49,6 +49,12 @@ class FolderScanner @Inject constructor(
 
     suspend fun listChildren(treeUri: Uri): List<Pair<Uri, String>> = withContext(Dispatchers.IO) {
         listChildrenIds(treeUri)
+    }
+
+    suspend fun renameDirectory(treeUri: Uri, name: String): Uri? = withContext(Dispatchers.IO) {
+        runCatching {
+            DocumentsContract.renameDocument(contentResolver, treeUri, name)
+        }.getOrNull()
     }
 
     private suspend fun listChildrenIds(treeUri: Uri): List<Pair<Uri, String>> {
@@ -192,6 +198,15 @@ class FolderScanner @Inject constructor(
         fun startingDocumentId(uri: Uri): String =
             runCatching { DocumentsContract.getDocumentId(uri) }
                 .getOrElse { DocumentsContract.getTreeDocumentId(uri) }
+
+        fun relativePath(rootUri: Uri, folderUri: Uri): String? {
+            val rootId = startingDocumentId(rootUri).trimEnd('/')
+            val folderId = startingDocumentId(folderUri)
+            return folderId.removePrefix("$rootId/").takeIf { it != folderId }
+        }
+
+        fun isSameDocument(first: Uri, second: Uri): Boolean =
+            startingDocumentId(first) == startingDocumentId(second)
 
         fun displayName(treeUri: Uri): String {
             val lastSegment = treeUri.lastPathSegment ?: return treeUri.toString()

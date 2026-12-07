@@ -6,6 +6,20 @@ import org.junit.Test
 class TrackPathsTest {
 
     @Test
+    fun `unique normalized paths retain the existing track`() {
+        assertEquals(
+            mapOf("album/Café.mp3" to " Album /Cafe\u0301.MP3"),
+            uniqueNormalizedPathMatches(listOf(" Album /Cafe\u0301.MP3"), listOf("album/Café.mp3")),
+        )
+    }
+
+    @Test
+    fun `ambiguous normalized paths are not matched`() {
+        assertEquals(emptyMap<String, String>(), uniqueNormalizedPathMatches(listOf("A.mp3", "a.mp3"), listOf("a.MP3")))
+        assertEquals(emptyMap<String, String>(), uniqueNormalizedPathMatches(listOf("A.mp3"), listOf("a.mp3", "A.MP3")))
+    }
+
+    @Test
     fun `stale paths include missing and unsupported files`() {
         val existing = listOf("album/keep.mp3", "album/gone.flac", "album/cover.jpg", "album/tracks.bpmmeta")
         val scanned = setOf("album/keep.mp3", "album/cover.jpg", "album/tracks.bpmmeta")

@@ -4,7 +4,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.nitomash.bpmplayer.domain.linkimport.ImportJobId
-import com.nitomash.bpmplayer.domain.linkimport.PublicLinkImportUseCase
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -16,7 +15,7 @@ import javax.inject.Inject
 class ImportActionReceiver : BroadcastReceiver() {
 
     @Inject
-    lateinit var importUseCase: PublicLinkImportUseCase
+    lateinit var coordinator: ImportCoordinator
 
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != ImportActions.CANCEL) return
@@ -24,7 +23,7 @@ class ImportActionReceiver : BroadcastReceiver() {
         val pending = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate).launch {
             try {
-                runCatching { importUseCase.cancel(jobId) }
+                runCatching { coordinator.cancel(jobId) }
             } finally {
                 pending.finish()
             }

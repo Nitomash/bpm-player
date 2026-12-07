@@ -1,12 +1,19 @@
 package com.nitomash.bpmplayer.ui.library
 
 import android.net.Uri
+import android.content.Context
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nitomash.bpmplayer.data.db.entity.FolderEntity
 import com.nitomash.bpmplayer.data.db.entity.TrackEntity
 import com.nitomash.bpmplayer.data.music.MusicRepository
+import com.nitomash.bpmplayer.data.music.OfflineTrackRepository
+import com.nitomash.bpmplayer.data.music.OfflineTrackState
+import com.nitomash.bpmplayer.data.linkimport.ImportCoordinator
+import com.nitomash.bpmplayer.domain.linkimport.ImportRequest
+import com.nitomash.bpmplayer.domain.linkimport.ImportOrigin
+import com.nitomash.bpmplayer.R
 import com.nitomash.bpmplayer.data.music.SidecarSyncManager
 import com.nitomash.bpmplayer.data.playlist.PlaylistListSorter
 import com.nitomash.bpmplayer.data.playlist.PlaylistRepository
@@ -14,7 +21,9 @@ import com.nitomash.bpmplayer.data.playlist.PlaylistSummary
 import com.nitomash.bpmplayer.data.settings.SettingsRepository
 import com.nitomash.bpmplayer.data.testing.TesterBeacon
 import com.nitomash.bpmplayer.data.testing.TesterProgress
+import com.nitomash.bpmplayer.domain.linkimport.AppLibraryRootRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
@@ -43,13 +52,29 @@ class LibraryViewModel @Inject constructor(
     private val playlistRepository: PlaylistRepository,
     private val settingsRepository: SettingsRepository,
     private val testerProgress: TesterProgress,
+    private val appLibraryRootRepository: AppLibraryRootRepository,
+    private val offlineTrackRepository: OfflineTrackRepository,
+    private val importCoordinator: ImportCoordinator,
+    @ApplicationContext private val context: Context,
 ) : ViewModel() {
 
     val folders: StateFlow<List<FolderEntity>?> = repository.observeFolders()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    private val _libraryRootName = MutableStateFlow<String?>(null)
+    val libraryRootName: StateFlow<String?> = _libraryRootName.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            _libraryRootName.value = appLibraryRootRepository.getRoot()?.displayName
+        }
+    }
+
     val tracks: StateFlow<List<TrackEntity>?> = repository.observeTracks()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val networkPlaybackTrackIds: StateFlow<Set<Long>> = repository.observeNetworkPlaybackTrackIds()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
     private val _isScanning = MutableStateFlow(false)
     val isScanning: StateFlow<Boolean> = _isScanning.asStateFlow()
@@ -90,13 +115,14 @@ class LibraryViewModel @Inject constructor(
     val content: StateFlow<LibraryContent?> = combine(
         folders,
         tracks,
+        networkPlaybackTrackIds,
         filterQuery,
         _folderSort,
-    ) { folderList, trackList, query, sortByFolder ->
+    ) { folderList, trackList, networkTrackIds, query, sortByFolder ->
         if (folderList == null || trackList == null) {
             null
         } else {
-            buildLibraryContent(folderList, trackList, query, sortByFolder)
+            buildLibraryContent(folderList, trackList, query, sortByFolder, networkTrackIds)
         }
     }
         .flowOn(Dispatchers.Default)
@@ -111,6 +137,9 @@ class LibraryViewModel @Inject constructor(
 
     private val _menuTrackId = MutableStateFlow<Long?>(null)
     val menuTrackId: StateFlow<Long?> = _menuTrackId.asStateFlow()
+
+    private val _menuTrackStorageState = MutableStateFlow(OfflineTrackState.UNAVAILABLE)
+    val menuTrackStorageState: StateFlow<OfflineTrackState> = _menuTrackStorageState.asStateFlow()
 
     val playlistsContainingMenuTrack: StateFlow<Set<Long>> = _menuTrackId
         .flatMapLatest { id ->
@@ -143,10 +172,44 @@ class LibraryViewModel @Inject constructor(
 
     fun openPlaylistMenu(trackId: Long) {
         _menuTrackId.value = trackId
+        viewModelScope.launch {
+            _menuTrackStorageState.value = offlineTrackRepository.state(trackId)
+        }
     }
 
     fun closePlaylistMenu() {
         _menuTrackId.value = null
+        _menuTrackStorageState.value = OfflineTrackState.UNAVAILABLE
+    }
+
+    fun downloadOfflineCopy(trackId: Long) {
+        viewModelScope.launch {
+            try {
+                val session = importCoordinator.open()
+                if (session == null || importCoordinator.enqueue(
+                        session,
+                        listOf(ImportRequest(link = "", targetFolderName = null, offlineTrackId = trackId, origin = ImportOrigin.OFFLINE)),
+                    ) == null
+                ) {
+                    _error.emit(context.getString(R.string.import_busy))
+                }
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _error.emit(context.getString(R.string.editor_offline_error))
+            }
+        }
+    }
+
+    fun removeOfflineCopy(trackId: Long) {
+        viewModelScope.launch {
+            if (!offlineTrackRepository.remove(trackId)) {
+                _error.emit(context.getString(R.string.editor_offline_error))
+            }
+            if (_menuTrackId.value == trackId) {
+                _menuTrackStorageState.value = offlineTrackRepository.state(trackId)
+            }
+        }
     }
 
     fun toggleTrackInPlaylist(trackId: Long, playlistId: Long) {
@@ -208,6 +271,10 @@ class LibraryViewModel @Inject constructor(
             testerProgress.mark(TesterBeacon.FOLDER_REMOVED)
             _folderDeleted.emit(Unit)
         }
+    }
+
+    fun renameFolder(folderId: Long, displayName: String) {
+        viewModelScope.launch { repository.renameFolder(folderId, displayName) }
     }
 
     fun rescanFolder(folderId: Long) {
