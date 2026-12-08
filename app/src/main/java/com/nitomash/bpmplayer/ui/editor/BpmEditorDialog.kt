@@ -303,6 +303,7 @@ private fun TapTempoArea(
 private fun formatBpmOrDefault(bpm: Double?): String = bpm?.let(::formatBpm) ?: "—"
 
 private fun detectErrorText(reason: BpmDetectionFailure): Int = when (reason) {
+    BpmDetectionFailure.SOURCE_UNAVAILABLE -> R.string.editor_detect_error_source
     BpmDetectionFailure.DECODE_FAILED -> R.string.editor_detect_error_decode
     BpmDetectionFailure.NO_ONSETS -> R.string.editor_detect_error_no_onsets
     BpmDetectionFailure.WEAK_BEAT -> R.string.editor_detect_error_weak

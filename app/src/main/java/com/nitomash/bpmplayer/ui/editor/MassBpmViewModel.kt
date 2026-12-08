@@ -1,6 +1,5 @@
 package com.nitomash.bpmplayer.ui.editor
 
-import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -175,7 +174,7 @@ class MassBpmViewModel @Inject constructor(
         val caller = currentCoroutineContext()
         return try {
             autoBpmDetector.detect(
-                Uri.parse(track.accessUri),
+                track.id,
                 savedBpm = track.bpm,
                 savedSource = track.bpmSource,
             ) {
@@ -275,7 +274,7 @@ class MassBpmViewModel @Inject constructor(
         singleDetectJob = viewModelScope.launch {
             try {
                 val result = autoBpmDetector.detect(
-                    Uri.parse(target.accessUri),
+                    target.id,
                     savedBpm = target.bpm,
                     savedSource = target.bpmSource,
                 ) {

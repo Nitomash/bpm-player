@@ -122,6 +122,7 @@
     <string name="editor_detect_running">Определяем BPM…</string>
     <string name="editor_detect_done">Определено: %1$s</string>
     <string name="editor_detect_error_decode">Не удалось декодировать аудио</string>
+    <string name="editor_detect_error_source">Источник трека недоступен. Проверьте подключение к сети</string>
     <string name="editor_detect_error_no_onsets">Бит не найден</string>
     <string name="editor_detect_error_weak">Бит определён неуверенно</string>
     <string name="editor_detect_error_internal">Что-то пошло не так</string>

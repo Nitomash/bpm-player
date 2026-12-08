@@ -1,6 +1,5 @@
 ﻿package com.nitomash.bpmplayer.ui.library
 
-import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nitomash.bpmplayer.data.bpm.AutoBpmDetector
@@ -100,7 +99,7 @@ class BpmEditorViewModel @Inject constructor(
         detectJob = viewModelScope.launch {
             try {
                 val result = autoBpmDetector.detect(
-                    Uri.parse(track.accessUri),
+                    track.id,
                     savedBpm = track.bpm,
                     savedSource = track.bpmSource,
                 ) {

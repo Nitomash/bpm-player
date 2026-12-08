@@ -6,6 +6,7 @@ sealed interface BpmDetectionResult {
 }
 
 enum class BpmDetectionFailure {
+    SOURCE_UNAVAILABLE,
     DECODE_FAILED,
     NO_ONSETS,
     WEAK_BEAT,

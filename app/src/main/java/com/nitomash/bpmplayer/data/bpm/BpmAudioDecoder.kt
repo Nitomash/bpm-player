@@ -18,17 +18,20 @@ class BpmAudioDecoder(
     private val startSeconds: Double = 26.7,
     private val decodeTimeoutMs: Long = 60_000,
 ) {
-    suspend fun decode(context: Context, uri: Uri): DecodedPcm? = decodeOnIo(context, uri)
+    suspend fun decode(context: Context, uri: Uri, isRemote: Boolean): DecodedPcm? = decodeOnIo(context, uri, isRemote)
 
-    private suspend fun decodeOnIo(context: Context, uri: Uri): DecodedPcm? {
+    private suspend fun decodeOnIo(context: Context, uri: Uri, isRemote: Boolean): DecodedPcm? {
         val extractor = MediaExtractor()
         var codec: MediaCodec? = null
         val startedAt = SystemClock.elapsedRealtime()
         val summary = DecodeSummary()
         try {
-            runCatching { extractor.setDataSource(context, uri, null) }
-                .onFailure { e ->
-                    Log.w(TAG, "decode: setDataSource failed: ${e.message}")
+            runCatching {
+                if (isRemote) extractor.setDataSource(uri.toString(), emptyMap())
+                else extractor.setDataSource(context, uri, null)
+            }
+                .onFailure {
+                    Log.w(TAG, "decode: setDataSource failed")
                     return null
                 }
             val trackIndex = findAudioTrack(extractor) ?: run {

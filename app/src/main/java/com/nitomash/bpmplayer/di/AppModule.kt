@@ -22,6 +22,7 @@ import com.nitomash.bpmplayer.data.music.MusicRepositoryImpl
 import com.nitomash.bpmplayer.data.music.SidecarStore
 import com.nitomash.bpmplayer.data.music.SidecarSyncManager
 import com.nitomash.bpmplayer.data.music.TagBatchApplier
+import com.nitomash.bpmplayer.data.music.TrackContentResolver
 import com.nitomash.bpmplayer.data.playlist.PlaylistRepository
 import com.nitomash.bpmplayer.data.playlist.PlaylistRepositoryImpl
 import com.nitomash.bpmplayer.data.settings.SettingsRepository
@@ -134,10 +135,11 @@ object AppModule {
         audioDecoder: BpmAudioDecoder,
         pcmBpmDetector: PcmBpmDetector,
         settingsRepository: SettingsRepository,
+        trackContentResolver: TrackContentResolver,
         dispatcher: CloseableCoroutineDispatcher,
         semaphore: Semaphore,
     ): AutoBpmDetector =
-        AutoBpmDetector(context, audioDecoder, pcmBpmDetector, settingsRepository, dispatcher, semaphore)
+        AutoBpmDetector(context, audioDecoder, pcmBpmDetector, settingsRepository, trackContentResolver, dispatcher, semaphore)
 
     @Provides
     @Singleton
