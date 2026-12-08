@@ -10,6 +10,26 @@ import com.nitomash.bpmplayer.data.db.entity.BpmSource
 import com.nitomash.bpmplayer.data.db.entity.TrackEntity
 import kotlinx.coroutines.flow.Flow
 
+private const val VISIBLE_TRACKS = """
+    SELECT t.id, t.folder_id, t.access_uri, t.relative_path, t.file_name, t.title,
+           t.artist, t.album, t.duration_ms, COALESCE(t.bpm, fallback.bpm) AS bpm,
+           CASE WHEN t.bpm IS NOT NULL THEN t.bpm_source ELSE fallback.bpm_source END AS bpm_source,
+           t.added_at_ms, t.duplicate_key
+    FROM tracks AS t
+    LEFT JOIN tracks AS fallback ON fallback.id = (
+        SELECT candidate.id FROM tracks AS candidate
+        WHERE candidate.folder_id = t.folder_id AND candidate.duplicate_key = t.duplicate_key
+          AND candidate.bpm IS NOT NULL
+          AND (t.duration_ms <= 0 OR candidate.duration_ms <= 0 OR ABS(t.duration_ms - candidate.duration_ms) <= 2000)
+        ORDER BY candidate.relative_path LIMIT 1
+    )
+    WHERE NOT EXISTS (
+        SELECT 1 FROM tracks AS earlier
+        WHERE earlier.folder_id = t.folder_id AND earlier.duplicate_key = t.duplicate_key
+          AND earlier.relative_path < t.relative_path
+    )
+"""
+
 @Dao
 interface TrackDao {
 
@@ -28,34 +48,10 @@ interface TrackDao {
     @Query("SELECT * FROM tracks WHERE folder_id = :folderId ORDER BY title")
     suspend fun getByFolder(folderId: Long): List<TrackEntity>
 
-    @Query(
-        """
-        SELECT t.* FROM tracks AS t
-        WHERE t.folder_id = :folderId
-          AND NOT EXISTS (
-              SELECT 1 FROM tracks AS earlier
-              WHERE earlier.folder_id = t.folder_id
-                AND earlier.duplicate_key = t.duplicate_key
-                AND earlier.relative_path < t.relative_path
-          )
-        ORDER BY t.title
-        """,
-    )
+    @Query(VISIBLE_TRACKS + " AND t.folder_id = :folderId ORDER BY t.title")
     fun observeFirstOccurrencesByFolder(folderId: Long): Flow<List<TrackEntity>>
 
-    @Query(
-        """
-        SELECT t.* FROM tracks AS t
-        WHERE t.folder_id = :folderId
-          AND NOT EXISTS (
-              SELECT 1 FROM tracks AS earlier
-              WHERE earlier.folder_id = t.folder_id
-                AND earlier.duplicate_key = t.duplicate_key
-                AND earlier.relative_path < t.relative_path
-          )
-        ORDER BY t.title
-        """,
-    )
+    @Query(VISIBLE_TRACKS + " AND t.folder_id = :folderId ORDER BY t.title")
     suspend fun getFirstOccurrencesByFolder(folderId: Long): List<TrackEntity>
 
     @Query("DELETE FROM tracks WHERE folder_id = :folderId AND relative_path IN (:paths)")
@@ -69,18 +65,7 @@ interface TrackDao {
     @Query("SELECT * FROM tracks ORDER BY title")
     fun observeAll(): Flow<List<TrackEntity>>
 
-    @Query(
-        """
-        SELECT t.* FROM tracks AS t
-        WHERE NOT EXISTS (
-            SELECT 1 FROM tracks AS earlier
-            WHERE earlier.folder_id = t.folder_id
-              AND earlier.duplicate_key = t.duplicate_key
-              AND earlier.relative_path < t.relative_path
-        )
-        ORDER BY t.title
-        """,
-    )
+    @Query(VISIBLE_TRACKS + " ORDER BY t.title")
     fun observeFirstOccurrences(): Flow<List<TrackEntity>>
 
     @Query("SELECT * FROM tracks")
@@ -95,22 +80,29 @@ interface TrackDao {
     @Query("SELECT * FROM tracks WHERE id = :id")
     suspend fun getById(id: Long): TrackEntity?
 
-    @Query(
-        """
-        SELECT t.* FROM tracks AS t
-        WHERE t.bpm IS NOT NULL
-          AND NOT EXISTS (
-              SELECT 1 FROM tracks AS earlier
-              WHERE earlier.folder_id = t.folder_id
-                AND earlier.duplicate_key = t.duplicate_key
-                AND earlier.relative_path < t.relative_path
-          )
-        """,
-    )
+    @Query("SELECT * FROM tracks WHERE id IN (:ids)")
+    suspend fun getByIdsChunk(ids: List<Long>): List<TrackEntity>
+
+    suspend fun getByIds(ids: List<Long>): List<TrackEntity> =
+        ids.distinct().sqlChunks().flatMap { getByIdsChunk(it) }
+
+    @Query("SELECT * FROM tracks WHERE folder_id = :folderId AND duplicate_key = :key")
+    suspend fun getByDuplicateKey(folderId: Long, key: String): List<TrackEntity>
+
+    @Query("SELECT * FROM tracks WHERE folder_id = :folderId AND duplicate_key IN (:keys)")
+    suspend fun getByDuplicateKeysChunk(folderId: Long, keys: List<String>): List<TrackEntity>
+
+    suspend fun getByDuplicateKeys(folderId: Long, keys: List<String>): List<TrackEntity> =
+        keys.distinct().sqlChunks().flatMap { getByDuplicateKeysChunk(folderId, it) }
+
+    @Query(VISIBLE_TRACKS + " AND COALESCE(t.bpm, fallback.bpm) IS NOT NULL")
     suspend fun getWithBpm(): List<TrackEntity>
 
     @Query("UPDATE tracks SET bpm = :bpm, bpm_source = :bpmSource WHERE id = :trackId")
     suspend fun updateBpm(trackId: Long, bpm: Double, bpmSource: BpmSource)
+
+    @Query("UPDATE tracks SET bpm = :bpm, bpm_source = :bpmSource WHERE id = :trackId AND bpm IS NULL")
+    suspend fun fillBpmIfUnknown(trackId: Long, bpm: Double, bpmSource: BpmSource?)
 
     @Query("UPDATE tracks SET duration_ms = :durationMs WHERE id = :trackId AND duration_ms <= 0")
     suspend fun updateDurationIfUnknown(trackId: Long, durationMs: Long)

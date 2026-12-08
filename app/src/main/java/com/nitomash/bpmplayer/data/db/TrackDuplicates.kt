@@ -1,6 +1,7 @@
 package com.nitomash.bpmplayer.data.db
 
 import com.nitomash.bpmplayer.data.db.entity.TrackEntity
+import com.nitomash.bpmplayer.data.music.durationsCompatible
 import java.text.Normalizer
 import java.util.Locale
 
@@ -16,7 +17,13 @@ fun firstTrackOccurrences(tracks: List<TrackEntity>): List<TrackEntity> {
             selected[key] = track
         }
     }
-    return selected.values.toList()
+    val candidates = tracks.groupBy { TrackIdentityKey(it.folderId, trackDuplicateKey(it.fileName)) }
+    return selected.map { (key, representative) ->
+        val bpmTrack = representative.takeIf { it.bpm != null } ?: candidates.getValue(key)
+            .filter { it.bpm != null && durationsCompatible(representative.durationMs, it.durationMs) }
+            .minByOrNull { it.relativePath }
+        if (bpmTrack == null) representative else representative.copy(bpm = bpmTrack.bpm, bpmSource = bpmTrack.bpmSource)
+    }
 }
 
 private data class TrackIdentityKey(

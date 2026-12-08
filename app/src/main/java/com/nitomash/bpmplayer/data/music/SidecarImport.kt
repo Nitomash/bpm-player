@@ -46,12 +46,26 @@ fun planImport(
     val tracksByKey = tracks.groupBy { trackDuplicateKey(it.fileName) }
     val byTrackId = LinkedHashMap<Long, SidecarPatch>()
     records.forEach { record ->
-        val track = findUniqueMatch(tracksByKey, record) ?: return@forEach
-        val patch = buildPatch(track, record)
-        val current = byTrackId[track.id]
-        byTrackId[track.id] = if (current == null) patch else mergePatches(current, patch)
+        val candidates = tracksByKey[trackDuplicateKey(record.fileName)].orEmpty()
+            .filter { durationsCompatible(it.durationMs, record.durationMs) }
+        candidates.forEach { track ->
+            val patch = buildPatch(track, record).let {
+                if (candidates.size == 1) it else it.copy(title = null, artist = null, durationMs = null, tags = null)
+            }
+            val current = byTrackId[track.id]
+            byTrackId[track.id] = if (current == null) patch else mergePatches(current, patch)
+        }
     }
     return byTrackId.values.toList()
+}
+
+fun countImportedTracks(tracks: List<TrackEntity>, patches: List<SidecarPatch>): Int {
+    val matchedIds = patches.mapTo(HashSet()) { it.trackId }
+    return tracks.asSequence()
+        .filter { it.id in matchedIds }
+        .map { it.folderId to trackDuplicateKey(it.fileName) }
+        .distinct()
+        .count()
 }
 
 private fun mergePatches(current: SidecarPatch, next: SidecarPatch): SidecarPatch = SidecarPatch(
@@ -60,33 +74,22 @@ private fun mergePatches(current: SidecarPatch, next: SidecarPatch): SidecarPatc
     artist = next.artist?.takeIf { it.isNotBlank() } ?: current.artist,
     durationMs = next.durationMs?.takeIf { it > 0 } ?: current.durationMs,
     bpm = next.bpm ?: current.bpm,
-    source = next.source ?: current.source,
+    source = if (next.bpm != null) next.source else current.source,
     tags = next.tags?.takeIf { it.isNotEmpty() } ?: current.tags ?: next.tags,
 )
 
-private fun findUniqueMatch(
-    tracksByKey: Map<String, List<TrackEntity>>,
-    record: SidecarTrackRecord,
-): TrackEntity? {
-    val candidates = tracksByKey[trackDuplicateKey(record.fileName)].orEmpty()
-        .filter { durationCompatible(it, record) }
-    return candidates.singleOrNull()
-}
-
-private fun durationCompatible(track: TrackEntity, record: SidecarTrackRecord): Boolean {
-    val trackDuration = track.durationMs
-    val recordDuration = record.durationMs
-    if (trackDuration <= 0 || recordDuration == null || recordDuration <= 0) return true
-    return abs(trackDuration - recordDuration) <= DURATION_TOLERANCE_MS
+fun durationsCompatible(first: Long, second: Long?): Boolean {
+    if (first <= 0 || second == null || second <= 0) return true
+    return abs(first - second) <= DURATION_TOLERANCE_MS
 }
 
 private fun buildPatch(track: TrackEntity, record: SidecarTrackRecord): SidecarPatch = SidecarPatch(
     trackId = track.id,
     title = record.title,
     artist = record.artist,
-    durationMs = record.durationMs?.takeIf { it > 0 },
+    durationMs = record.durationMs?.takeIf { it > 0 && track.durationMs <= 0 },
     bpm = record.bpm?.takeIf { it in 1.0..999.0 },
-    source = record.source,
+    source = record.source.takeIf { record.bpm != null && record.bpm in 1.0..999.0 },
     tags = record.tags,
 )
 

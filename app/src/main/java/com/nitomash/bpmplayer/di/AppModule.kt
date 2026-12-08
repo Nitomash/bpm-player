@@ -144,6 +144,7 @@ object AppModule {
     @Provides
     @Singleton
     fun provideMusicRepository(
+        database: BpmDatabase,
         folderDao: FolderDao,
         trackDao: TrackDao,
         trackSourceDao: TrackSourceDao,
@@ -154,6 +155,7 @@ object AppModule {
         appLibraryRootRepository: AppLibraryRootRepository,
         importDestination: ImportDestination,
     ): MusicRepository = MusicRepositoryImpl(
+        database = database,
         folderDao = folderDao,
         trackDao = trackDao,
         trackSourceDao = trackSourceDao,

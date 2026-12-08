@@ -6,6 +6,8 @@ import android.provider.DocumentsContract
 import android.util.Log
 import java.io.BufferedWriter
 import java.io.OutputStreamWriter
+import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -37,7 +39,8 @@ class SidecarStore @Inject constructor(
     }
 
     suspend fun readAllSources(treeUri: Uri): List<SidecarSource> = withContext(Dispatchers.IO) {
-        scanner.findSidecarDocs(treeUri).mapNotNull { doc ->
+        scanner.findSidecarDocs(treeUri).sortedWith(compareBy<SidecarDoc> { it.directoryPath.isEmpty() }
+            .thenBy { it.directoryPath }.thenBy { it.uri.toString() }).mapNotNull { doc ->
             val records = readFileRecords(doc.uri) ?: return@mapNotNull null
             SidecarSource(directoryPath = doc.directoryPath, records = records)
         }
@@ -51,46 +54,48 @@ class SidecarStore @Inject constructor(
         withContext(Dispatchers.IO) {
             val baseName = sanitizeFileName(folderName)
             val fileName = "$baseName.$SIDECAR_EXTENSION"
-            val tmpName = ".$fileName.tmp"
-            val exported = records.count(SidecarTrackRecord::hasPayload)
+            val operationId = UUID.randomUUID().toString()
+            val tmpName = ".$fileName.$operationId.tmp"
+            val backupName = ".$fileName.$operationId.backup"
             try {
-
-                scanner.listChildren(treeUri).forEach { (uri, name) ->
-                    val isOwnSidecar = name.startsWith("$baseName.") && name.endsWith(".$SIDECAR_EXTENSION")
-                    val isOwnStaleTmp = name.startsWith(".$baseName.") && name.endsWith(".tmp")
-                    if (isOwnSidecar || isOwnStaleTmp) {
-
-                        runCatching { DocumentsContract.deleteDocument(contentResolver, uri) }
-                            .onFailure { Log.w(TAG, "cleanup delete failed for $name", it) }
+                val children = scanner.listChildren(treeUri)
+                var existing = children.firstOrNull { it.second == fileName }?.first
+                if (existing == null) {
+                    val backups = children.filter { (_, name) -> name.startsWith(".$fileName.") && name.endsWith(".backup") }
+                    check(backups.size <= 1) { "Multiple previous sidecar backups require recovery" }
+                    existing = backups.singleOrNull()?.first?.let {
+                        DocumentsContract.renameDocument(contentResolver, it, fileName)
+                            ?: error("Cannot restore previous sidecar")
                     }
                 }
                 val rootDocumentId = FolderScanner.startingDocumentId(treeUri)
                 val rootDocumentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, rootDocumentId)
 
-                val tmpUri = DocumentsContract.createDocument(contentResolver, rootDocumentUri, SIDECAR_MIME, tmpName)
-                    ?: run {
-                        Log.w(TAG, "createDocument failed for $fileName")
-                        return@withContext
-                    }
-
-                val wrote = contentResolver.openOutputStream(tmpUri, "wt")?.use { output ->
-                    val writer = BufferedWriter(OutputStreamWriter(output, Charsets.UTF_8), WRITE_BUFFER_CHARS)
-                    SidecarCodec.encodeTo(records, writer)
-                    writer.flush()
-                    true
-                } ?: false
-                if (!wrote) {
-                    Log.w(TAG, "openOutputStream failed for $tmpName")
-                    return@withContext
-                }
-
-                val renamed = runCatching {
-                    DocumentsContract.renameDocument(contentResolver, tmpUri, fileName)
-                }.getOrNull()
-                if (renamed == null) Log.w(TAG, "rename failed for $fileName")
-
+                replaceSidecar(
+                    create = { DocumentsContract.createDocument(contentResolver, rootDocumentUri, SIDECAR_MIME, tmpName)
+                        ?: error("Cannot create temporary sidecar") },
+                    write = { temporary ->
+                        val wrote = contentResolver.openOutputStream(temporary, "wt")?.use { output ->
+                            val writer = BufferedWriter(OutputStreamWriter(output, Charsets.UTF_8), WRITE_BUFFER_CHARS)
+                            SidecarCodec.encodeTo(records, writer)
+                            writer.flush()
+                            true
+                        } ?: false
+                        check(wrote) { "Cannot write temporary sidecar" }
+                    },
+                    backup = { existing?.let { DocumentsContract.renameDocument(contentResolver, it, backupName)
+                        ?: error("Cannot preserve previous sidecar") } },
+                    publish = { temporary -> DocumentsContract.renameDocument(contentResolver, temporary, fileName)
+                        ?: error("Cannot publish sidecar") },
+                    restore = { previous -> DocumentsContract.renameDocument(contentResolver, previous, fileName)
+                        ?: error("Cannot restore previous sidecar") },
+                    delete = { uri -> DocumentsContract.deleteDocument(contentResolver, uri) },
+                )
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.e(TAG, "writeSidecar failed for $folderName", e)
+                throw e
             }
         }
     }

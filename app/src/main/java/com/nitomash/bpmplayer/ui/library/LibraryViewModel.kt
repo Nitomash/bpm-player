@@ -81,6 +81,7 @@ class LibraryViewModel @Inject constructor(
 
     private val _error = MutableSharedFlow<String>()
     val error: SharedFlow<String> = _error.asSharedFlow()
+    val sidecarSyncFailures: StateFlow<Set<Long>> = sidecarSync.failedFolders
 
     private val _importResult = MutableSharedFlow<Int>()
     val importResult: SharedFlow<Int> = _importResult.asSharedFlow()

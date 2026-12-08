@@ -63,10 +63,60 @@ class SidecarImportTest {
     }
 
     @Test
-    fun `ambiguous duplicate file names are ignored`() {
+    fun `duplicate file names all receive bpm`() {
         val tracks = listOf(track(10, "a/01.mp3"), track(11, "b/01.mp3"))
         val records = listOf(SidecarTrackRecord(fileName = "01.mp3", bpm = 120.0))
-        assertTrue(planImport(tracks, records).isEmpty())
+        val patches = planImport(tracks, records)
+        assertEquals(setOf(10L, 11L), patches.map { it.trackId }.toSet())
+        assertTrue(patches.all { it.bpm == 120.0 })
+    }
+
+    @Test
+    fun `unknown duration matches both but known durations do not match each other`() {
+        val tracks = listOf(track(10, "a/01.mp3").copy(durationMs = 180_000), track(11, "b/01.mp3"), track(12, "c/01.mp3").copy(durationMs = 300_000))
+        val known = planImport(tracks, listOf(SidecarTrackRecord(fileName = "01.mp3", durationMs = 180_000, bpm = 100.0)))
+        assertEquals(setOf(10L, 11L), known.map { it.trackId }.toSet())
+        val unknown = planImport(tracks, listOf(SidecarTrackRecord(fileName = "01.mp3", bpm = 100.0)))
+        assertEquals(setOf(10L, 11L, 12L), unknown.map { it.trackId }.toSet())
+    }
+
+    @Test
+    fun `unicode duplicates all receive bpm without replacing other metadata`() {
+        val tracks = listOf(track(10, "a/Café.mp3"), track(11, "b/Cafe\u0301.mp3"))
+        val patches = planImport(tracks, listOf(SidecarTrackRecord(fileName = "Café.mp3", bpm = 93.0, title = "Title", tags = emptyList())))
+        assertEquals(2, patches.size)
+        assertTrue(patches.all { it.bpm == 93.0 && it.title == null && it.tags == null })
+    }
+
+    @Test
+    fun `import count follows visible tracks instead of physical copies`() {
+        val tracks = listOf(
+            track(10, "a/Café.mp3"),
+            track(11, "b/Cafe\u0301.mp3"),
+            track(12, "a/other.mp3"),
+            track(13, "a/missing.mp3"),
+        )
+        val records = listOf(
+            SidecarTrackRecord(fileName = "Café.mp3", bpm = 93.0),
+            SidecarTrackRecord(fileName = "other.mp3", bpm = 100.0),
+        )
+        val patches = planImport(tracks, records)
+        assertEquals(3, patches.size)
+        assertEquals(2, countImportedTracks(tracks, patches))
+        assertEquals(0, countImportedTracks(tracks, emptyList()))
+    }
+
+    @Test
+    fun `later bpm and its source win for every compatible candidate`() {
+        val tracks = listOf(track(10, "a/01.mp3"), track(11, "b/01.mp3"))
+        val records = listOf(
+            SidecarTrackRecord(fileName = "01.mp3", bpm = 100.0, source = BpmSource.AUTO),
+            SidecarTrackRecord(fileName = "01.mp3", bpm = 130.0, source = BpmSource.MANUAL),
+            SidecarTrackRecord(fileName = "01.mp3"),
+        )
+        val patches = planImport(tracks, records)
+        assertEquals(2, patches.size)
+        assertTrue(patches.all { it.bpm == 130.0 && it.source == BpmSource.MANUAL })
     }
 
     @Test

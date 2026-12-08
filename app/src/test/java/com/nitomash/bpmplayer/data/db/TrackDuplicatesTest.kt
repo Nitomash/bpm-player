@@ -57,6 +57,21 @@ class TrackDuplicatesTest {
         assertEquals(listOf(7L), firstTrackOccurrences(listOf(track)).map { it.id })
     }
 
+    @Test
+    fun `visible copy uses bpm from compatible hidden copy`() {
+        val first = track(1, path = "a/track.mp3", fileName = "track.mp3")
+        val other = track(2, path = "b/track.mp3", fileName = "track.mp3").copy(bpm = 93.0)
+        assertEquals(93.0, firstTrackOccurrences(listOf(first, other)).single().bpm)
+        assertEquals(93.0, firstTrackOccurrences(listOf(first.copy(relativePath = "z/track.mp3"), other)).single().bpm)
+    }
+
+    @Test
+    fun `visible copy does not borrow bpm from incompatible duration`() {
+        val first = track(1, path = "a/track.mp3", fileName = "track.mp3").copy(durationMs = 180_000)
+        val other = track(2, path = "b/track.mp3", fileName = "track.mp3").copy(durationMs = 300_000, bpm = 93.0)
+        assertEquals(null, firstTrackOccurrences(listOf(first, other)).single().bpm)
+    }
+
     private fun track(
         id: Long,
         folderId: Long = 1L,

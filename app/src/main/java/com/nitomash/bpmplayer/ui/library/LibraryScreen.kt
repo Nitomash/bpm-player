@@ -150,6 +150,16 @@ fun LibraryScreen(
     }
 
     LaunchedEffect(Unit) {
+        var reported = emptySet<Long>()
+        viewModel.sidecarSyncFailures.collect { failures ->
+            if ((failures - reported).isNotEmpty()) {
+                snackbarHostState.showSnackbar(context.getString(R.string.sidecar_sync_failed))
+            }
+            reported = failures
+        }
+    }
+
+    LaunchedEffect(Unit) {
         viewModel.importResult.collect { count ->
             snackbarHostState.showSnackbar(
                 context.getString(R.string.library_import_result, count),

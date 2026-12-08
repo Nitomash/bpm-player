@@ -7,6 +7,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -20,6 +22,8 @@ class SidecarSyncManager @Inject constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val queue = FlushQueue()
     private val wakeup = Channel<Unit>(Channel.CONFLATED)
+    private val _failedFolders = MutableStateFlow<Set<Long>>(emptySet())
+    val failedFolders = _failedFolders.asStateFlow()
 
     init {
         scope.launch { process() }
@@ -40,10 +44,14 @@ class SidecarSyncManager @Inject constructor(
             for (folderId in batch) {
                 try {
                     flushFolder(folderId)
+                    _failedFolders.value -= folderId
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     Log.e(TAG, "flush failed for folder $folderId", e)
+                    _failedFolders.value += folderId
+                    delay(RETRY_DELAY_MS)
+                    requestFlush(folderId)
                 }
             }
 
@@ -61,5 +69,6 @@ class SidecarSyncManager @Inject constructor(
     private companion object {
         const val TAG = "BpmSidecarSync"
         const val DEBOUNCE_MS = 400L
+        const val RETRY_DELAY_MS = 5_000L
     }
 }

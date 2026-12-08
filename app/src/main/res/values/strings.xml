@@ -323,4 +323,5 @@
     <string name="import_error_name">Введите название коллекции</string>
     <string name="import_notification_title">Импорт музыки</string>
     <string name="import_notification_preparing">Подготовка…</string>
+    <string name="sidecar_sync_failed">Не удалось сохранить метаданные. Приложение повторит попытку.</string>
 </resources>

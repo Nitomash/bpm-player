@@ -1,6 +1,8 @@
 package com.nitomash.bpmplayer.data.music
 
 import android.net.Uri
+import androidx.room.withTransaction
+import com.nitomash.bpmplayer.data.db.BpmDatabase
 import com.nitomash.bpmplayer.data.db.dao.FolderDao
 import com.nitomash.bpmplayer.data.db.dao.TrackDao
 import com.nitomash.bpmplayer.data.db.dao.TrackSourceDao
@@ -30,6 +32,7 @@ import javax.inject.Singleton
 
 @Singleton
 class MusicRepositoryImpl @Inject constructor(
+    private val database: BpmDatabase,
     private val folderDao: FolderDao,
     private val trackDao: TrackDao,
     private val trackSourceDao: TrackSourceDao,
@@ -163,7 +166,17 @@ class MusicRepositoryImpl @Inject constructor(
     private suspend fun importSidecars(rootUri: Uri, folderId: Long) {
         val sources = sidecarStore.readAllSources(rootUri)
         val records = mergeSidecarSources(sources)
-        if (records.isNotEmpty()) applySidecarRecords(folderId, records)
+        fillMissingBpm(folderId)
+        if (records.isNotEmpty()) applySidecarRecordsInternal(folderId, records, preserveBpm = true)
+        fillMissingBpm(folderId)
+    }
+
+    private suspend fun fillMissingBpm(folderId: Long) {
+        database.withTransaction {
+            planMissingBpm(trackDao.getByFolder(folderId)).forEach { (target, source) ->
+                trackDao.fillBpmIfUnknown(target.id, source.bpm!!, source.bpmSource)
+            }
+        }
     }
 
     private suspend fun removeStaleLocalTracks(folderId: Long, tracks: List<TrackEntity>, stale: Set<String>): Set<String> {
@@ -264,7 +277,7 @@ class MusicRepositoryImpl @Inject constructor(
     }
 
     override suspend fun updateBpm(trackId: Long, bpm: Double, source: BpmSource) {
-        trackDao.updateBpm(trackId, bpm, source)
+        updateBpmBatch(mapOf(trackId to bpm), source)
     }
 
     override suspend fun updateDurationIfUnknown(trackId: Long, durationMs: Long) {
@@ -273,8 +286,15 @@ class MusicRepositoryImpl @Inject constructor(
 
     override suspend fun updateBpmBatch(updates: Map<Long, Double>, source: BpmSource): Set<Long> {
         if (updates.isEmpty()) return emptySet()
-        trackDao.updateBpmBatch(updates.toList(), source)
-        return trackDao.getFolderIdsByIds(updates.keys.toList()).toSet()
+        return database.withTransaction {
+            val selectedById = trackDao.getByIds(updates.keys.toList()).associateBy { it.id }
+            val selected = updates.keys.mapNotNull(selectedById::get)
+            val candidates = selected.groupBy { it.folderId }.flatMap { (folderId, tracks) ->
+                trackDao.getByDuplicateKeys(folderId, tracks.map { it.duplicateKey })
+            }
+            trackDao.updateBpmBatch(planBpmUpdates(selected, candidates, updates, source), source)
+            selected.map { it.folderId }.toSet()
+        }
     }
 
     override suspend fun buildSidecarRecords(folderId: Long): List<SidecarTrackRecord> {
@@ -289,19 +309,29 @@ class MusicRepositoryImpl @Inject constructor(
     }
 
     override suspend fun applySidecarRecords(folderId: Long, records: List<SidecarTrackRecord>) =
+        applySidecarRecordsInternal(folderId, records, preserveBpm = false)
+
+    private suspend fun applySidecarRecordsInternal(folderId: Long, records: List<SidecarTrackRecord>, preserveBpm: Boolean) =
         withContext(Dispatchers.IO) {
             if (records.isEmpty()) return@withContext
-            val tracks = trackDao.getByFolder(folderId)
-            applyPatches(folderId, tracks, planImport(tracks, records))
+            importRecords(folderId, records, preserveBpm)
         }
 
     override suspend fun importSidecarFile(folderId: Long, fileUri: Uri): Int {
         val records = sidecarStore.readFileRecords(fileUri) ?: return 0
         return withContext(Dispatchers.IO) {
-            val tracks = trackDao.getByFolder(folderId)
-            val patches = planImport(tracks, records)
-            applyPatches(folderId, tracks, patches)
-            patches.size
+            importRecords(folderId, records, preserveBpm = false)
+        }
+    }
+
+    private suspend fun importRecords(folderId: Long, records: List<SidecarTrackRecord>, preserveBpm: Boolean): Int {
+        val snapshot = trackDao.getByFolder(folderId)
+        val planned = planImport(snapshot, records)
+        return database.withTransaction {
+            val current = trackDao.getByFolder(folderId)
+            val patches = if (current == snapshot) planned else planImport(current, records)
+            applyPatches(folderId, current, patches, preserveBpm)
+            countImportedTracks(current, patches)
         }
     }
 
@@ -316,6 +346,7 @@ class MusicRepositoryImpl @Inject constructor(
         folderId: Long,
         tracks: List<TrackEntity>,
         patches: List<SidecarPatch>,
+        preserveBpm: Boolean = false,
     ) {
         if (patches.isEmpty()) return
         val byId = tracks.associateBy { it.id }
@@ -327,8 +358,8 @@ class MusicRepositoryImpl @Inject constructor(
                 title = patch.title ?: track.title,
                 artist = patch.artist ?: track.artist,
                 durationMs = patch.durationMs ?: track.durationMs,
-                bpm = patch.bpm ?: track.bpm,
-                bpmSource = patch.source ?: track.bpmSource,
+                bpm = if (preserveBpm && track.bpm != null) track.bpm else patch.bpm ?: track.bpm,
+                bpmSource = if (preserveBpm && track.bpm != null || patch.bpm == null) track.bpmSource else patch.source,
             )
             if (merged != track) updated += merged
             patch.tags?.let { tagged += TaggedTrackTags(patch.trackId, it) }
