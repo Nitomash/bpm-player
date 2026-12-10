@@ -25,7 +25,7 @@ class YandexDiskPublicLinkProvider @Inject constructor(
 
     override suspend fun inspect(link: String): RemoteItem {
         val publicKey = PublicLinkClassifier.normalize(link)
-        val resource = api.resource(publicKey, null)
+        val resource = api.resource(publicKey, null, limit = 1)
         val name = resource.name ?: publicKey.substringAfterLast('/')
         val remoteId = YandexResourceId.encode(publicKey, resource.path.orEmpty())
         return when {

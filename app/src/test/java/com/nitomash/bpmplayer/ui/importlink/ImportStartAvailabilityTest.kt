@@ -2,8 +2,6 @@ package com.nitomash.bpmplayer.ui.importlink
 
 import com.nitomash.bpmplayer.domain.linkimport.AppLibraryRoot
 import com.nitomash.bpmplayer.domain.linkimport.ImportJobState
-import com.nitomash.bpmplayer.domain.linkimport.ImportPreview
-import com.nitomash.bpmplayer.domain.linkimport.ImportSourceKind
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -130,7 +128,7 @@ class ImportStartAvailabilityTest {
         val state = ImportUiState(
             folderName = "Set",
             root = root,
-            updateLinks = listOf(UpdateLinkState("https://disk.example/set", preview = preview("Set"))),
+            updateLinks = listOf(UpdateLinkState("https://disk.example/set", sourceName = "Set")),
         )
 
         assertFalse(state.canStartCollection)
@@ -156,27 +154,27 @@ class ImportStartAvailabilityTest {
             updateLinks = listOf(
                 UpdateLinkState(
                     link = "https://disk.example/one",
-                    preview = preview("One"),
+                    sourceName = "One",
                 ),
                 UpdateLinkState(
                     link = "https://disk.example/two",
-                    preview = preview("Two"),
+                    sourceName = "Two",
                 ),
             ),
         )
 
         assertTrue(state.canAddOnlineCollection)
-        assertFalse(state.copy(updateLinks = state.updateLinks.dropLast(1).map { it.copy(preview = null) }).canAddOnlineCollection)
+        assertFalse(state.copy(updateLinks = state.updateLinks.dropLast(1).map { it.copy(sourceName = null) }).canAddOnlineCollection)
     }
 
     @Test
-    fun `online collection waits for preview to determine whether a target is needed`() {
+    fun `online collection waits for the source name to determine whether a target is needed`() {
         val state = ImportUiState(link = "https://disk.example/set", root = root)
 
         assertFalse(state.canAddOnlineCollection)
-        assertTrue(state.copy(preview = preview("Set")).canAddOnlineCollection)
-        assertFalse(state.copy(preview = preview("Metadata"), isSidecar = true).canAddOnlineCollection)
-        assertTrue(state.copy(preview = preview("Metadata"), isSidecar = true, selectedFolderId = 7L).canAddOnlineCollection)
+        assertTrue(state.copy(sourceName = "Set").canAddOnlineCollection)
+        assertFalse(state.copy(sourceName = "Metadata", isSidecar = true).canAddOnlineCollection)
+        assertTrue(state.copy(sourceName = "Metadata", isSidecar = true, selectedFolderId = 7L).canAddOnlineCollection)
     }
 
     @Test
@@ -186,20 +184,10 @@ class ImportStartAvailabilityTest {
             sourceName = "Metadata",
             isSidecar = true,
             selectedFolderId = 7L,
-            updateLinks = listOf(UpdateLinkState("https://disk.example/metadata", preview = preview("Metadata"))),
+            updateLinks = listOf(UpdateLinkState("https://disk.example/metadata", sourceName = "Metadata")),
         )
 
         assertTrue(state.canStartCollection)
     }
 
-    private fun preview(name: String) = ImportPreview(
-        sourceKind = ImportSourceKind.DIRECTORY,
-        sourceName = name,
-        providerId = "fake",
-        supportedFileCount = 1,
-        unsupportedFileCount = 0,
-        knownTotalBytes = null,
-        directoriesCount = 0,
-        isSidecarOnly = false,
-    )
 }

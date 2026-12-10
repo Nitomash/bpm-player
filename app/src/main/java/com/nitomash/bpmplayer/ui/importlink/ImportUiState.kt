@@ -68,16 +68,16 @@ data class ImportUiState(
     val canStartCollection: Boolean
         get() = canEdit && !isInspecting && root != null && sourceName != null &&
             (isSidecar || folderName.isNotBlank()) && updateLinks.isNotEmpty() &&
-            updateLinks.all { it.link.isNotBlank() && (it.preview?.supportedFileCount ?: 0) > 0 } &&
+            updateLinks.all { it.link.isNotBlank() && !it.sourceName.isNullOrBlank() } &&
             (!isSidecar || selectedFolderId != null)
 
     val canAddOnlineCollection: Boolean
         get() = canEdit && !isInspecting && root != null && (!isSidecar || selectedFolderId != null) && when {
             isCollectionMode -> updateLinks.isNotEmpty() && updateLinks.all { item ->
-                (item.preview?.supportedFileCount ?: 0) > 0
+                item.link.isNotBlank() && !item.sourceName.isNullOrBlank()
             }
 
-            else -> link.isNotBlank() && preview != null
+            else -> link.isNotBlank() && !sourceName.isNullOrBlank()
         }
 }
 

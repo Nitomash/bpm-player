@@ -39,7 +39,7 @@ import com.nitomash.bpmplayer.data.db.entity.TrackTagEntity
         ImportJobEntity::class,
         TrackSourceEntity::class,
     ],
-    version = 24,
+    version = 25,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -53,6 +53,13 @@ abstract class BpmDatabase : RoomDatabase() {
     abstract fun importJobDao(): ImportJobDao
 
     companion object {
+        val MIGRATION_24_25 = object : Migration(24, 25) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE import_jobs ADD COLUMN has_audio INTEGER")
+                db.execSQL("ALTER TABLE import_jobs ADD COLUMN has_bpmmeta INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         val MIGRATION_23_24 = object : Migration(23, 24) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE import_jobs ADD COLUMN added_tracks INTEGER NOT NULL DEFAULT 0")

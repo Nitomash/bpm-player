@@ -191,10 +191,13 @@ class PublicLinkImportUseCaseImpl @Inject constructor(
             upToDateFiles = snapshot.upToDateFiles,
             totalFiles = snapshot.totalFiles,
             addedTracks = snapshot.addedTracks,
+            hasAudio = snapshot.hasAudio,
+            hasBpmmeta = snapshot.hasBpmmeta,
         )
 
         ImportJobStatus.COMPLETED_WITH_ERRORS -> ImportJobState.CompletedWithErrors(
             snapshot.downloadedFiles, snapshot.skippedFiles, snapshot.upToDateFiles, snapshot.addedTracks,
+            snapshot.hasAudio, snapshot.hasBpmmeta,
         )
 
         ImportJobStatus.CANCELLED -> ImportJobState.Cancelled(

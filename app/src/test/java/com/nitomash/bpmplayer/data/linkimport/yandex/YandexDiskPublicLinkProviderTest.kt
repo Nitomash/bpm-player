@@ -88,7 +88,7 @@ class YandexDiskPublicLinkProviderTest {
         assertEquals("Мой сет", item.displayName)
         assertEquals(1_700_000_000_000L, item.modifiedAtMs)
         assertEquals(publicKey to "/disk/Set", YandexResourceId.decode(item.remoteId))
-        assertEquals(ResourceCall(publicKey, null, null, null), api.calls.single())
+        assertEquals(ResourceCall(publicKey, null, 1, null), api.calls.single())
     }
 
     @Test

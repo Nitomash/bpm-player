@@ -34,6 +34,8 @@ import javax.inject.Singleton
 data class OnlineCollectionResult(
     val folderId: Long,
     val addedTracks: Int,
+    val hasAudio: Boolean,
+    val hasBpmmeta: Boolean,
 )
 
 @Singleton
@@ -89,8 +91,10 @@ class OnlineCollectionRepository @Inject constructor(
                 displayName = storagePath,
             )
         }
+        var scannedAddedTracks = 0
         val folder = localFolder ?: existingDirectory?.let { directory ->
             val scan = musicRepository.addFolder(Uri.parse(directory))
+            scannedAddedTracks = scan.addedTracks
             folderDao.getById(scan.folderId)
                 ?: throw PublicLinkException.Protocol("cannot create collection")
         }
@@ -151,12 +155,12 @@ class OnlineCollectionRepository @Inject constructor(
             },
             matchedLocalSourceIds(localMatches, localSources, localSizes),
         )
-        val added = trackIdsByFile.values.distinct().size
+        val added = scannedAddedTracks + insertedIds.count { it > 0 }
         sidecars.forEach { file ->
             downloadSidecar(provider, folderId, file, operationId)
         }
         if (sidecars.isNotEmpty()) musicRepository.rescanFolder(folderId)
-        return OnlineCollectionResult(folderId, added)
+        return OnlineCollectionResult(folderId, added, audio.isNotEmpty(), sidecars.isNotEmpty())
     }
 
     private suspend fun downloadSidecar(

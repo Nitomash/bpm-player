@@ -92,7 +92,13 @@ class ImportWorker @AssistedInject constructor(
                 val result = onlineCollections.add(link, folderName.orEmpty(), operationId) { sourceName ->
                     jobStore.update(jobId, ImportJobUpdate(sourceName = sourceName))
                 }
-                jobStore.update(jobId, ImportJobUpdate(status = ImportJobStatus.COMPLETED, folderId = result.folderId, addedTracks = result.addedTracks))
+                jobStore.update(jobId, ImportJobUpdate(
+                    status = ImportJobStatus.COMPLETED,
+                    folderId = result.folderId,
+                    addedTracks = result.addedTracks,
+                    hasAudio = result.hasAudio,
+                    hasBpmmeta = result.hasBpmmeta,
+                ))
 
                 return Result.success(workDataOf(KEY_FOLDER_ID to result.folderId))
             }

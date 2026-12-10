@@ -226,6 +226,7 @@ class ImportViewModel @Inject constructor(
         jobObserver = null
         _uiState.value = current.copy(
             link = value,
+            isInspecting = false,
             sourceName = null,
             preview = null,
             folderName = if (folderNameAutoFilled) "" else current.folderName,
@@ -512,10 +513,6 @@ class ImportViewModel @Inject constructor(
             setError(R.string.import_error_link)
             return
         }
-        if (state.updateLinks.any { (it.preview?.supportedFileCount ?: 0) == 0 }) {
-            setError(R.string.import_error_no_files)
-            return
-        }
         if (state.root == null) {
             setError(R.string.import_error_root)
             return
@@ -601,18 +598,6 @@ class ImportViewModel @Inject constructor(
             errorRes = null,
             errorMessage = null,
         )
-        val session = sessionId
-        val supported = links.all { link ->
-            val result = runCatching { importUseCase.resolveName(link) }
-            coroutineContext.ensureActive()
-            result.isSuccess && coordinator.isCurrent(session)
-        }
-        if (requestId != collectionRequestId || !coordinator.isCurrent(session)) return
-        if (!supported) {
-            _uiState.value = _uiState.value.copy(isInspecting = false, isStarting = false)
-            setError(R.string.import_error_unsupported)
-            return
-        }
         _uiState.value = _uiState.value.copy(
             mode = ImportFormMode.COLLECTION,
             updateLinks = links.map(::UpdateLinkState),
@@ -655,25 +640,21 @@ class ImportViewModel @Inject constructor(
                 } else {
                     if (index == 0) firstSourceName = resolved.name
                 }
-                val previewResult = runCatching { importUseCase.inspect(link) }
-                coroutineContext.ensureActive()
-                if (requestId != collectionRequestId || !coordinator.isCurrent(session)) return@launch
-                val preview = previewResult.getOrNull()
-                when {
-                    preview == null -> {
-                        val error = previewResult.exceptionOrNull()
-                        setError(error?.toErrorRes() ?: R.string.import_error_link, error?.message)
-                    }
-                    preview.supportedFileCount == 0 -> setError(R.string.import_error_no_files)
-                    !preview.isSidecarOnly -> allSidecar = false
+                if (resolved != null) {
+                    inspected[index] = inspected[index].copy(sourceName = resolved.name)
+                    val current = _uiState.value
+                    val shouldFill = index == 0 && (current.folderName.isBlank() || folderNameAutoFilled)
+                    _uiState.value = current.copy(
+                        updateLinks = inspected.toList(),
+                        sourceName = if (index == 0) resolved.name else current.sourceName,
+                        folderName = if (shouldFill) resolved.name else current.folderName,
+                    )
+                    if (shouldFill) folderNameAutoFilled = true
                 }
-                if (index == 0 && firstSourceName == null) firstSourceName = preview?.sourceName
-                inspected[index] = UpdateLinkState(link, preview = preview, sourceName = resolved?.name ?: preview?.sourceName)
-                _uiState.value = _uiState.value.copy(updateLinks = inspected.toList())
+                if (resolved == null || !resolved.isSidecar) allSidecar = false
             }
             if (requestId != collectionRequestId || !coordinator.isCurrent(session)) return@launch
             val current = _uiState.value
-            folderNameAutoFilled = current.folderName.isBlank()
             _uiState.value = current.copy(
                 isInspecting = false,
                 isStarting = false,
@@ -870,10 +851,12 @@ class ImportViewModel @Inject constructor(
 
     private suspend fun resolveName(link: String) {
         if (lastResolvedLink == link && _uiState.value.sourceName != null) return
+        _uiState.update { it.copy(isInspecting = true) }
         val result = runCatching { importUseCase.resolveName(link) }
         coroutineContext.ensureActive()
         val resolved = result.getOrNull()
         if (resolved == null || resolved.name.isBlank()) {
+            _uiState.update { it.copy(isInspecting = false) }
             val error = result.exceptionOrNull()
             if (error != null && error !is CancellationException) {
                 setError(error.toErrorRes(), error.message)
@@ -882,32 +865,17 @@ class ImportViewModel @Inject constructor(
         }
         if (_uiState.value.link.trim() != link) return
         lastResolvedLink = link
-        val previewResult = runCatching { importUseCase.inspect(link) }
-        coroutineContext.ensureActive()
-        val preview = previewResult.getOrNull()
-        val current = _uiState.value
-        if (current.link.trim() != link || !current.canEdit) return
-        if (preview == null) {
-            val error = previewResult.exceptionOrNull()
-            if (error != null && error !is CancellationException) {
-                setError(error.toErrorRes(), error.message)
-            }
-            return
-        }
-        if (preview.supportedFileCount == 0) {
-            setError(R.string.import_error_no_files)
-            return
-        }
-        val shouldFill = current.folderName.isBlank() || folderNameAutoFilled
-        _uiState.value = current.copy(
+        val initial = _uiState.value
+        val shouldFillName = initial.folderName.isBlank() || folderNameAutoFilled
+        _uiState.value = initial.copy(
             sourceName = resolved.name,
-            isSidecar = resolved.isSidecar || preview.isSidecarOnly,
-            folderName = if (shouldFill) resolved.name else current.folderName,
-            preview = preview,
+            isSidecar = resolved.isSidecar,
+            folderName = if (shouldFillName) resolved.name else initial.folderName,
             errorRes = null,
             errorMessage = null,
         )
-        if (shouldFill) folderNameAutoFilled = true
+        if (shouldFillName) folderNameAutoFilled = true
+        _uiState.update { it.copy(isInspecting = false) }
     }
 
     private fun setError(errorRes: Int, message: String? = null) {

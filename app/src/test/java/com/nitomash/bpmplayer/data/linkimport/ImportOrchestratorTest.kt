@@ -205,6 +205,7 @@ class ImportOrchestratorTest {
 
     private class FakeMusicRepository : MusicRepository {
         var onAddFolder: () -> Unit = {}
+        var addedTracks = 0
         var linkedFiles: List<PlannedFile>? = null
         var linkedSizes: Map<String, Long>? = null
         override fun observeFolders(): Flow<List<FolderEntity>> = error("not used")
@@ -218,7 +219,7 @@ class ImportOrchestratorTest {
         override suspend fun getByFolder(folderId: Long): List<TrackEntity> = error("not used")
         override suspend fun addFolder(uri: Uri): FolderScanResult {
             onAddFolder()
-            return FolderScanResult(7L, 0)
+            return FolderScanResult(7L, 0, addedTracks)
         }
         override suspend fun addSourceLinks(folderId: Long, links: List<String>) = Unit
         override suspend fun linkRemoteTracks(folderId: Long, files: List<PlannedFile>, localSizes: Map<String, Long>) {
@@ -295,6 +296,39 @@ class ImportOrchestratorTest {
                 targetDirectoryUri = "tree:target",
                 onProgress = {},
             ) as ImportOutcome.Success
+        }
+    }
+
+    @Test
+    fun `completed import records audio and sidecar types`() {
+        val sidecar = file("collection.bpmmeta", 10L).copy(kind = ImportFileKind.SIDECAR)
+        val audio = file("track.mp3", 10L)
+        listOf(
+            listOf(sidecar) to false,
+            listOf(audio, sidecar) to true,
+            listOf(audio) to true,
+        ).forEach { (files, hasAudio) ->
+            val jobStore = FakeJobStore()
+            runImport(FakeDestination(), plan().copy(files = files), jobStore = jobStore)
+
+            val result = jobStore.updates.last()
+            assertEquals(hasAudio, result.hasAudio)
+            assertEquals(sidecar in files, result.hasBpmmeta)
+        }
+    }
+
+    @Test
+    fun `completed import reports newly inserted tracks instead of processed files`() {
+        listOf(0, 2).forEach { newlyAdded ->
+            val jobStore = FakeJobStore()
+            val music = FakeMusicRepository().apply { addedTracks = newlyAdded }
+            val remote = file("track.mp3", 10L)
+            val destination = FakeDestination().apply { add("tree:target", "track.mp3", size = 10L) }
+
+            runImport(destination, plan(remote), jobStore = jobStore, music = music)
+
+            assertEquals(newlyAdded, jobStore.updates.last().addedTracks)
+            assertEquals(true, jobStore.updates.last().hasAudio)
         }
     }
 

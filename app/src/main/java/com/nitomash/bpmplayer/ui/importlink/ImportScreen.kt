@@ -18,11 +18,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -45,12 +49,17 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -210,6 +219,7 @@ fun ImportScreen(
                         }
                         ErrorText(state)
                         if (state.isInspecting) {
+                            Text(stringResource(R.string.import_checking))
                             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                         }
                         ImportOperationButton(state, viewModel::cancelAll, viewModel::resumeAll)
@@ -293,6 +303,7 @@ fun ImportScreen(
                         ImportOperationButton(state, viewModel::cancel, viewModel::resume)
 
                         if (state.isInspecting) {
+                            Text(stringResource(R.string.import_checking))
                             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                         }
 
@@ -303,30 +314,18 @@ fun ImportScreen(
                                 modifier = Modifier.padding(16.dp),
                                 verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Text(
-                                    text = if (state.isOfflineOperation) stringResource(R.string.editor_download_offline) else state.sourceName
+                                CollectionStatus(
+                                    name = if (state.isOfflineOperation) stringResource(R.string.editor_download_offline) else state.sourceName
                                         ?: stringResource(R.string.import_info_title),
-                                    style = MaterialTheme.typography.titleMedium,
-                                )
-                                ProvideTextStyle(MaterialTheme.typography.bodyMedium) {
+                                    preview = state.preview,
+                                    jobState = state.jobState,
+                                ) {
                                     RootInfoRow(
                                         rootName = state.root?.displayName
                                             ?: stringResource(R.string.import_root_not_selected),
                                         canChange = state.canEdit && !state.isInspecting,
                                         onChange = { treeLauncher.launch(null) },
                                     )
-                                    val preview = state.preview
-                                    if (preview != null) {
-                                        Text(
-                                            text = stringResource(
-                                                R.string.import_preview_summary,
-                                                preview.supportedFileCount,
-                                                preview.directoriesCount,
-                                            ),
-                                        )
-                                    }
-                                    val jobState = state.jobState
-                                    if (jobState != null) JobStateContent(jobState)
                                 }
                             }
                         }
@@ -441,24 +440,11 @@ private fun UpdateLinkCard(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                text = item.sourceName ?: stringResource(R.string.import_source_number, index + 1),
-                style = MaterialTheme.typography.titleMedium,
+            CollectionStatus(
+                name = item.sourceName ?: stringResource(R.string.import_source_number, index + 1),
+                preview = item.preview,
+                jobState = item.jobState,
             )
-            ProvideTextStyle(MaterialTheme.typography.bodyMedium) {
-                val preview = item.preview
-                if (preview != null) {
-                    Text(
-                        stringResource(
-                            R.string.import_preview_summary,
-                            preview.supportedFileCount,
-                            preview.directoriesCount,
-                        ),
-                    )
-                }
-                val jobState = item.jobState
-                if (jobState != null) JobStateContent(jobState)
-            }
         }
     }
 }
@@ -512,6 +498,7 @@ private fun CollectionImportContent(
         }
         ImportOperationButton(state, onCancel, onResume)
         if (state.isInspecting) {
+            Text(stringResource(R.string.import_checking))
             LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
         }
         ErrorText(state)
@@ -552,49 +539,113 @@ private fun ImportOperationButton(state: ImportUiState, onCancel: () -> Unit, on
 }
 
 @Composable
-private fun JobStateContent(state: ImportJobState) {
-    when (state) {
-        ImportJobState.Queued -> Text(stringResource(R.string.import_state_queued))
-        is ImportJobState.Planning -> Text(stringResource(R.string.import_state_planning))
-        is ImportJobState.Downloading -> {
-            Text(stringResource(R.string.import_progress, state.completedFiles, state.totalFiles))
-            if (state.downloadedBytes > 0) {
-                val size = android.text.format.Formatter.formatShortFileSize(LocalContext.current, state.downloadedBytes)
-                Text(stringResource(R.string.import_downloaded_bytes, size))
+private fun CollectionStatus(
+    name: String,
+    preview: com.nitomash.bpmplayer.domain.linkimport.ImportPreview?,
+    jobState: ImportJobState?,
+    details: @Composable () -> Unit = {},
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(name, style = MaterialTheme.typography.titleMedium)
+            if (jobState is ImportJobState.Completed) {
+                Icon(
+                    imageVector = Icons.Default.CheckCircle,
+                    contentDescription = stringResource(R.string.import_complete),
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(start = 8.dp),
+                )
             }
-            if (state.currentPath.isNotBlank()) {
-                Text(state.currentPath)
+        }
+        when (jobState) {
+            ImportJobState.Queued -> Text(stringResource(R.string.import_state_queued))
+            is ImportJobState.Planning -> Text(stringResource(R.string.import_state_planning))
+            is ImportJobState.Downloading -> {
+                Text(stringResource(R.string.import_progress, jobState.completedFiles, jobState.totalFiles))
+                LinearProgressIndicator(
+                    progress = {
+                        if (jobState.totalFiles == 0) 0f else jobState.completedFiles.toFloat() / jobState.totalFiles
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (jobState.currentPath.isNotBlank()) {
+                    Text(jobState.currentPath.substringAfterLast('/'))
+                }
             }
-            LinearProgressIndicator(
-                progress = {
-                    if (state.totalFiles == 0) 0f else state.completedFiles.toFloat() / state.totalFiles
-                },
-                modifier = Modifier.fillMaxWidth(),
+            is ImportJobState.Indexing -> Text(stringResource(R.string.import_state_indexing))
+            ImportJobState.Cancelling -> Text(stringResource(R.string.import_cancelling))
+            is ImportJobState.Completed -> ImportResultText(
+                jobState.addedTracks, jobState.hasAudio, jobState.hasBpmmeta,
             )
+            is ImportJobState.Cancelled -> Text(stringResource(R.string.import_state_cancelled))
+            is ImportJobState.CompletedWithErrors -> {
+                Text(stringResource(R.string.import_state_completed_with_errors), color = MaterialTheme.colorScheme.error)
+                ImportResultText(jobState.addedTracks, jobState.hasAudio, jobState.hasBpmmeta)
+            }
+            is ImportJobState.Failed -> Text(
+                stringResource(R.string.import_state_failed, jobState.message),
+                color = MaterialTheme.colorScheme.error,
+            )
+            null -> if (preview != null) {
+                Text(stringResource(R.string.import_preview_files, preview.supportedFileCount))
+            }
         }
+        if (jobState == null) {
+            ProvideTextStyle(MaterialTheme.typography.bodyMedium) { details() }
+        } else ImportDetails {
+            ProvideTextStyle(MaterialTheme.typography.bodyMedium) {
+                details()
+                if (preview != null) {
+                    Text(stringResource(R.string.import_preview_summary, preview.supportedFileCount, preview.directoriesCount))
+                }
+                when (jobState) {
+                    is ImportJobState.Downloading -> if (jobState.downloadedBytes > 0) {
+                        val size = android.text.format.Formatter.formatShortFileSize(LocalContext.current, jobState.downloadedBytes)
+                        Text(stringResource(R.string.import_downloaded_bytes, size))
+                    }
+                    is ImportJobState.Completed -> ImportStatistics(jobState.downloadedFiles, jobState.skippedFiles, jobState.upToDateFiles)
+                    is ImportJobState.CompletedWithErrors -> ImportStatistics(jobState.downloadedFiles, jobState.skippedFiles, jobState.upToDateFiles)
+                    else -> Unit
+                }
+            }
+        }
+    }
+}
 
-        is ImportJobState.Indexing -> Text(stringResource(R.string.import_state_indexing))
-        ImportJobState.Cancelling -> Text(stringResource(R.string.import_cancelling))
-        is ImportJobState.Completed -> Column(
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(stringResource(R.string.import_state_added_tracks, state.addedTracks))
-            Text(stringResource(R.string.import_state_completed, state.downloadedFiles))
-            Text(stringResource(R.string.import_state_skipped, state.skippedFiles))
-            Text(stringResource(R.string.import_state_up_to_date, state.upToDateFiles))
-        }
-
-        is ImportJobState.Cancelled -> Text(stringResource(R.string.import_state_cancelled))
-        is ImportJobState.CompletedWithErrors -> Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(stringResource(R.string.import_state_completed_with_errors), color = MaterialTheme.colorScheme.error)
-            Text(stringResource(R.string.import_state_added_tracks, state.addedTracks))
-            Text(stringResource(R.string.import_state_completed, state.downloadedFiles))
-            Text(stringResource(R.string.import_state_skipped, state.skippedFiles))
-            Text(stringResource(R.string.import_state_up_to_date, state.upToDateFiles))
-        }
-        is ImportJobState.Failed -> Text(
-            stringResource(R.string.import_state_failed, state.message),
-            color = MaterialTheme.colorScheme.error,
+@Composable
+private fun ImportDetails(content: @Composable () -> Unit) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val state = stringResource(if (expanded) R.string.import_details_expanded else R.string.import_details_collapsed)
+    Row(
+        modifier = Modifier
+            .semantics { stateDescription = state }
+            .clickable(role = Role.Button) { expanded = !expanded },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(R.string.import_details),
+            color = MaterialTheme.colorScheme.primary,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Icon(
+            imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(start = 2.dp).size(20.dp),
         )
     }
+    if (expanded) content()
+}
+
+@Composable
+private fun ImportResultText(count: Int, hasAudio: Boolean?, hasBpmmeta: Boolean) {
+    if (hasAudio != false) Text(pluralStringResource(R.plurals.import_added_tracks, count, count))
+    if (hasBpmmeta) Text(stringResource(R.string.import_bpmmeta_added))
+}
+
+@Composable
+private fun ImportStatistics(downloaded: Int, skipped: Int, upToDate: Int) {
+    Text(stringResource(R.string.import_state_completed, downloaded))
+    Text(stringResource(R.string.import_state_skipped, skipped))
+    Text(stringResource(R.string.import_state_up_to_date, upToDate))
 }

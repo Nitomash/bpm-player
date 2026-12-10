@@ -52,6 +52,10 @@ data class ImportJobEntity(
     val updatedAtMs: Long,
     @ColumnInfo(name = "added_tracks", defaultValue = "0")
     val addedTracks: Int = 0,
+    @ColumnInfo(name = "has_audio")
+    val hasAudio: Boolean? = null,
+    @ColumnInfo(name = "has_bpmmeta", defaultValue = "0")
+    val hasBpmmeta: Boolean = false,
     @ColumnInfo(name = "downloaded_files")
     val downloadedFiles: Int,
     @ColumnInfo(name = "skipped_files")

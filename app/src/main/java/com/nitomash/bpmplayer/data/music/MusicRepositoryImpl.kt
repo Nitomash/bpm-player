@@ -94,17 +94,17 @@ class MusicRepositoryImpl @Inject constructor(
         val existingPaths = tracksBefore.map { it.relativePath }.toSet()
         val drafts = folderScanner.scan(uri)
 
-        val matchedPaths = attachLocalDrafts(folderId, drafts)
+        val attachment = attachLocalDrafts(folderId, drafts)
         val scannedPaths = drafts.map { it.relativePath }.toSet()
         val stalePaths = if (folder.kind == FolderKind.LOCAL) {
-            removeStaleLocalTracks(folderId, tracksBefore, staleTrackPaths(existingPaths, scannedPaths + matchedPaths))
+            removeStaleLocalTracks(folderId, tracksBefore, staleTrackPaths(existingPaths, scannedPaths + attachment.matchedPaths))
         } else {
             emptySet()
         }
         importSidecars(uri, folderId)
         val newUndefined = firstTrackOccurrences(trackDao.getByFolder(folderId)).count { it.bpm == null }
 
-        return FolderScanResult(folderId = folderId, newUndefinedTracks = newUndefined)
+        return FolderScanResult(folderId = folderId, newUndefinedTracks = newUndefined, addedTracks = attachment.addedTracks)
     }
 
     override suspend fun addSourceLinks(folderId: Long, links: List<String>) {
@@ -149,10 +149,10 @@ class MusicRepositoryImpl @Inject constructor(
         val visiblePathsBefore = firstTrackOccurrences(tracksBefore).map { it.relativePath }.toSet()
         val drafts = folderScanner.scan(Uri.parse(folder.rootUri))
 
-        val matchedPaths = attachLocalDrafts(folderId, drafts)
+        val attachment = attachLocalDrafts(folderId, drafts)
         val scannedPaths = drafts.map { it.relativePath }.toSet()
         val stalePaths = if (folder.kind == FolderKind.LOCAL) {
-            removeStaleLocalTracks(folderId, tracksBefore, staleTrackPaths(existingPaths, scannedPaths + matchedPaths))
+            removeStaleLocalTracks(folderId, tracksBefore, staleTrackPaths(existingPaths, scannedPaths + attachment.matchedPaths))
         } else {
             emptySet()
         }
@@ -160,7 +160,7 @@ class MusicRepositoryImpl @Inject constructor(
         val newUndefined = firstTrackOccurrences(trackDao.getByFolder(folderId))
             .count { it.relativePath !in visiblePathsBefore && it.bpm == null }
 
-        return FolderScanResult(folderId = folderId, newUndefinedTracks = newUndefined)
+        return FolderScanResult(folderId = folderId, newUndefinedTracks = newUndefined, addedTracks = attachment.addedTracks)
     }
 
     private suspend fun importSidecars(rootUri: Uri, folderId: Long) {
@@ -189,8 +189,9 @@ class MusicRepositoryImpl @Inject constructor(
         return removable
     }
 
-    private suspend fun insertDrafts(folderId: Long, drafts: List<TrackDraft>) {
+    private suspend fun insertDrafts(folderId: Long, drafts: List<TrackDraft>): Int {
         val now = System.currentTimeMillis()
+        var addedTracks = 0
         drafts.chunked(BATCH_SIZE).forEach { chunk ->
             val ids = trackDao.insertTracks(chunk.map { draft ->
                 TrackEntity(
@@ -206,15 +207,19 @@ class MusicRepositoryImpl @Inject constructor(
                     addedAtMs = now,
                 )
             })
+            addedTracks += ids.count { it > 0 }
             trackSourceDao.insertIgnore(
                 chunk.zip(ids).mapNotNull { (draft, trackId) ->
                     trackId.takeIf { it > 0 }?.let { draft.toIndexedSource(it) }
                 },
             )
         }
+        return addedTracks
     }
 
-    private suspend fun attachLocalDrafts(folderId: Long, drafts: List<TrackDraft>): Set<String> {
+    private data class LocalDraftAttachment(val matchedPaths: Set<String>, val addedTracks: Int)
+
+    private suspend fun attachLocalDrafts(folderId: Long, drafts: List<TrackDraft>): LocalDraftAttachment {
         val tracksByPath = trackDao.getByFolder(folderId).associateBy { it.relativePath }
         val normalized = uniqueNormalizedPathMatches(tracksByPath.keys, drafts.map { it.relativePath })
         val candidateIds = (normalized.values + drafts.map { it.relativePath }).mapNotNull { tracksByPath[it]?.id }.distinct()
@@ -259,8 +264,8 @@ class MusicRepositoryImpl @Inject constructor(
             },
         )
         val matchedDraftPaths = existingDrafts.map { it.second.relativePath }.toSet()
-        insertDrafts(folderId, drafts.filter { it.relativePath !in matchedDraftPaths && it.relativePath !in tracksByPath })
-        return existingDrafts.map { it.first.relativePath }.toSet()
+        val addedTracks = insertDrafts(folderId, drafts.filter { it.relativePath !in matchedDraftPaths && it.relativePath !in tracksByPath })
+        return LocalDraftAttachment(existingDrafts.map { it.first.relativePath }.toSet(), addedTracks)
     }
 
     private fun TrackDraft.toIndexedSource(trackId: Long) = TrackSourceEntity(

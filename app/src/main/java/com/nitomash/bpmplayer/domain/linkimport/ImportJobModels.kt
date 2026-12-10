@@ -70,6 +70,8 @@ sealed interface ImportJobState {
         val upToDateFiles: Int,
         val totalFiles: Int,
         val addedTracks: Int = 0,
+        val hasAudio: Boolean? = null,
+        val hasBpmmeta: Boolean = false,
     ) : ImportJobState
 
     data class Cancelled(
@@ -77,7 +79,14 @@ sealed interface ImportJobState {
         val skippedFiles: Int,
     ) : ImportJobState
 
-    data class CompletedWithErrors(val downloadedFiles: Int, val skippedFiles: Int, val upToDateFiles: Int, val addedTracks: Int = 0) : ImportJobState
+    data class CompletedWithErrors(
+        val downloadedFiles: Int,
+        val skippedFiles: Int,
+        val upToDateFiles: Int,
+        val addedTracks: Int = 0,
+        val hasAudio: Boolean? = null,
+        val hasBpmmeta: Boolean = false,
+    ) : ImportJobState
 
     data class Failed(
         val message: String,

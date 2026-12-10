@@ -293,6 +293,18 @@
     <string name="import_root_change">Изменить</string>
     <string name="import_root_value">Хранилище: %1$s</string>
     <string name="import_source_number">Источник %1$d</string>
+    <string name="import_checking">Получение сведений о ссылке…</string>
+    <string name="import_bpmmeta_added">Добавлены сведения о BPM</string>
+    <string name="import_details">Сведения</string>
+    <string name="import_details_expanded">Раскрыто</string>
+    <string name="import_details_collapsed">Свернуто</string>
+    <string name="import_preview_files">Файлов в коллекции: %1$d</string>
+    <plurals name="import_added_tracks">
+        <item quantity="one">%d трек добавлен</item>
+        <item quantity="few">%d трека добавлено</item>
+        <item quantity="many">%d треков добавлено</item>
+        <item quantity="other">%d трека добавлено</item>
+    </plurals>
     <string name="import_info_title">Информация о загрузке</string>
     <string name="import_start">Скачать</string>
     <string name="import_add_online">Добавить без скачивания</string>

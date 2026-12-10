@@ -1,0 +1,300 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="2520" viewBox="0 0 1920 2520">
+<rect width="100%" height="100%" fill="#f2f0f7"/>
+<style>text{font-family:Roboto,Arial,sans-serif;fill:#272331}.label{font-size:17px;font-weight:700}.small{font-size:12px;fill:#686371}.body{font-size:13px}.title{font-size:19px;font-weight:500}.cardtitle{font-size:14px;font-weight:600}.white{fill:white;font-size:13px;font-weight:600}.purple{fill:#6750a4;font-size:13px;font-weight:600}.error{fill:#b3261e;font-size:13px}</style>
+<text x="36" y="42" style="font-size:24px;font-weight:700">Импорт по ссылке · карта текущих состояний</text>
+<text x="36" y="68" class="small">Схематичные редактируемые макеты по текущему коду · примеры данных условные · экраны могут прокручиваться</text>
+<text x="36" y="100" class="label">01 · Новая ссылка</text>
+<rect x="36" y="118" width="340" height="728" rx="20" fill="#ffffff" stroke="#d5d0de"/>
+<text x="56" y="145" class="small">9:41</text>
+<text x="58" y="188" class="title">‹</text>
+<text x="88" y="188" class="title">Импорт по ссылке</text>
+<rect x="52" y="214" width="308" height="59" rx="5" fill="#fff" stroke="#8b8495"/>
+<text x="62" y="228" class="small">Ссылка на коллекцию</text>
+<text x="62" y="253" class="body">Вставьте ссылку</text>
+<rect x="52" y="285" width="308" height="59" rx="5" fill="#fff" stroke="#8b8495"/>
+<text x="62" y="299" class="small">Название коллекции</text>
+<text x="62" y="324" class="body"> </text>
+<rect x="52" y="356" width="308" height="40" rx="20" fill="#e6e1e9"/>
+<text x="164" y="381" class="small">Скачать</text>
+<text x="118" y="430" class="purple">Добавить без скачивания</text>
+<rect x="52" y="452" width="308" height="69" rx="12" fill="#f3edf7"/>
+<text x="66" y="477" class="cardtitle">Информация о загрузке</text>
+<text x="66" y="499" class="body">Хранилище не выбрано · Изменить</text>
+<rect x="161" y="827" width="90" height="4" rx="2" fill="#302d36"/>
+<text x="411" y="100" class="label">02 · Проверка ссылки</text>
+<rect x="411" y="118" width="340" height="728" rx="20" fill="#ffffff" stroke="#d5d0de"/>
+<text x="431" y="145" class="small">9:41</text>
+<text x="433" y="188" class="title">‹</text>
+<text x="463" y="188" class="title">Импорт по ссылке</text>
+<rect x="427" y="214" width="308" height="59" rx="5" fill="#fff" stroke="#8b8495"/>
+<text x="437" y="228" class="small">Ссылка на коллекцию</text>
+<text x="437" y="253" class="body">https://disk.yandex.ru/d/…</text>
+<rect x="427" y="285" width="308" height="59" rx="5" fill="#fff" stroke="#8b8495"/>
+<text x="437" y="299" class="small">Название коллекции</text>
+<text x="437" y="324" class="body"> </text>
+<rect x="427" y="356" width="308" height="40" rx="20" fill="#e6e1e9"/>
+<text x="539" y="381" class="small">Скачать</text>
+<text x="493" y="430" class="purple">Добавить без скачивания</text>
+<text x="427" y="467" class="body">Получение сведений о ссылке…</text>
+<rect x="427" y="476" width="308" height="5" rx="3" fill="#e8def8"/>
+<rect x="427" y="476" width="117" height="5" rx="3" fill="#6750a4"/>
+<rect x="427" y="498" width="308" height="69" rx="12" fill="#f3edf7"/>
+<text x="441" y="523" class="cardtitle">Информация о загрузке</text>
+<text x="441" y="545" class="body">Хранилище: Музыка · Изменить</text>
+<rect x="536" y="827" width="90" height="4" rx="2" fill="#302d36"/>
+<text x="786" y="100" class="label">03 · Ссылка на музыку</text>
+<rect x="786" y="118" width="340" height="728" rx="20" fill="#ffffff" stroke="#d5d0de"/>
+<text x="806" y="145" class="small">9:41</text>
+<text x="808" y="188" class="title">‹</text>
+<text x="838" y="188" class="title">Импорт по ссылке</text>
+<rect x="802" y="214" width="308" height="59" rx="5" fill="#fff" stroke="#8b8495"/>
+<text x="812" y="228" class="small">Ссылка на коллекцию</text>
+<text x="812" y="253" class="body">https://disk.yandex.ru/d/…</text>
+<rect x="802" y="285" width="308" height="59" rx="5" fill="#fff" stroke="#8b8495"/>
+<text x="812" y="299" class="small">Название коллекции</text>
+<text x="812" y="324" class="body">West Coast Swing</text>
+<rect x="802" y="356" width="308" height="40" rx="20" fill="#6750a4"/>
+<text x="914" y="381" class="white">Скачать</text>
+<text x="868" y="430" class="purple">Добавить без скачивания</text>
+<rect x="802" y="452" width="308" height="90" rx="12" fill="#f3edf7"/>
+<text x="816" y="477" class="cardtitle">West Coast Swing</text>
+<text x="816" y="499" class="body">Хранилище: Музыка · Изменить</text>
+<text x="816" y="520" class="body">Файлов в коллекции: 128, папок: 4</text>
+<rect x="911" y="827" width="90" height="4" rx="2" fill="#302d36"/>
+<text x="1161" y="100" class="label">04 · Метаданные .bpmmeta</text>
+<rect x="1161" y="118" width="340" height="728" rx="20" fill="#ffffff" stroke="#d5d0de"/>
+<text x="1181" y="145" class="small">9:41</text>
+<text x="1183" y="188" class="title">‹</text>
+<text x="1213" y="188" class="title">Импорт по ссылке</text>
+<rect x="1177" y="214" width="308" height="59" rx="5" fill="#fff" stroke="#8b8495"/>
+<text x="1187" y="228" class="small">Ссылка на коллекцию</text>
+<text x="1187" y="253" class="body">https://disk.yandex.ru/d/…</text>
+<rect x="1177" y="285" width="308" height="59" rx="5" fill="#fff" stroke="#8b8495"/>
+<text x="1187" y="299" class="small">Название коллекции</text>
+<text x="1187" y="324" class="body">Музыка / West Coast Swing  ⌄</text>
+<rect x="1177" y="356" width="308" height="40" rx="20" fill="#6750a4"/>
+<text x="1289" y="381" class="white">Скачать</text>
+<text x="1243" y="430" class="purple">Добавить без скачивания</text>
+<rect x="1177" y="452" width="308" height="90" rx="12" fill="#f3edf7"/>
+<text x="1191" y="477" class="cardtitle">Метаданные</text>
+<text x="1191" y="499" class="body">Хранилище: Музыка · Изменить</text>
+<text x="1191" y="520" class="body">Файлов в коллекции: 1, папок: 0</text>
+<rect x="1286" y="827" width="90" height="4" rx="2" fill="#302d36"/>
+<text x="1536" y="100" class="label">05 · Несколько источников</text>
+<rect x="1536" y="118" width="340" height="728" rx="20" fill="#ffffff" stroke="#d5d0de"/>
+<text x="1556" y="145" class="small">9:41</text>
+<text x="1558" y="188" class="title">‹</text>
+<text x="1588" y="188" class="title">Импорт по ссылке</text>
+<rect x="1552" y="214" width="308" height="59" rx="5" fill="#fff" stroke="#8b8495"/>
+<text x="1562" y="228" class="small">Название коллекции</text>
+<text x="1562" y="253" class="body">West Coast Swing</text>
+<rect x="1552" y="285" width="308" height="40" rx="20" fill="#6750a4"/>
+<text x="1664" y="310" class="white">Скачать</text>
+<text x="1618" y="359" class="purple">Добавить без скачивания</text>
+<rect x="1552" y="381" width="308" height="69" rx="12" fill="#f3edf7"/>
+<text x="1566" y="406" class="cardtitle">Хранилище: Музыка</text>
+<text x="1566" y="428" class="body">Изменить</text>
+<rect x="1552" y="462" width="308" height="69" rx="12" fill="#f3edf7"/>
+<text x="1566" y="487" class="cardtitle">Музыка</text>
+<text x="1566" y="509" class="body">Файлов в коллекции: 128, папок: 4</text>
+<rect x="1552" y="543" width="308" height="69" rx="12" fill="#f3edf7"/>
+<text x="1566" y="568" class="cardtitle">Метаданные</text>
+<text x="1566" y="590" class="body">Файлов в коллекции: 1, папок: 0</text>
+<rect x="1661" y="827" width="90" height="4" rx="2" fill="#302d36"/>
+<text x="36" y="900" class="label">06 · Обновление коллекции</text>
+<rect x="36" y="918" width="340" height="728" rx="20" fill="#ffffff" stroke="#d5d0de"/>
+<text x="56" y="945" class="small">9:41</text>
+<text x="58" y="988" class="title">‹</text>
+<text x="88" y="988" class="title">Обновление из сети</text>
+<text x="52" y="1034" class="cardtitle">Коллекция: West Coast Swing</text>
+<rect x="52" y="1052" width="308" height="69" rx="12" fill="#f3edf7"/>
+<text x="66" y="1077" class="cardtitle">Хранилище: Музыка</text>
+<text x="66" y="1099" class="body">Изменить</text>
+<rect x="52" y="1133" width="308" height="69" rx="12" fill="#f3edf7"/>
+<text x="66" y="1158" class="cardtitle">Музыка</text>
+<text x="66" y="1180" class="body">Файлов в коллекции: 128, папок: 4</text>
+<rect x="52" y="1214" width="308" height="69" rx="12" fill="#f3edf7"/>
+<text x="66" y="1239" class="cardtitle">Метаданные</text>
+<text x="66" y="1261" class="body">Файлов в коллекции: 1, папок: 0</text>
+<rect x="161" y="1627" width="90" height="4" rx="2" fill="#302d36"/>
+<text x="411" y="900" class="label">07 · Идёт загрузка</text>
+<rect x="411" y="918" width="340" height="728" rx="20" fill="#ffffff" stroke="#d5d0de"/>
+<text x="431" y="945" class="small">9:41</text>
+<text x="433" y="988" class="title">‹</text>
+<text x="463" y="988" class="title">Импорт по ссылке</text>
+<rect x="427" y="1014" width="308" height="59" rx="5" fill="#fff" stroke="#8b8495"/>
+<text x="437" y="1028" class="small">Ссылка на коллекцию</text>
+<text x="437" y="1053" class="body">https://disk.yandex.ru/d/…</text>
+<rect x="427" y="1085" width="308" height="59" rx="5" fill="#fff" stroke="#8b8495"/>
+<text x="437" y="1099" class="small">Название коллекции</text>
+<text x="437" y="1124" class="body">West Coast Swing</text>
+<rect x="427" y="1156" width="308" height="40" rx="20" fill="#e6e1e9"/>
+<text x="539" y="1181" class="small">Скачать</text>
+<rect x="427" y="1208" width="308" height="40" rx="20" fill="#6750a4"/>
+<text x="539" y="1233" class="white">Отменить</text>
+<rect x="427" y="1260" width="308" height="132" rx="12" fill="#f3edf7"/>
+<text x="441" y="1285" class="cardtitle">West Coast Swing</text>
+<text x="441" y="1307" class="body">Хранилище: Музыка</text>
+<text x="441" y="1328" class="body">Файлов в коллекции: 128, папок: 4</text>
+<text x="441" y="1349" class="body">48 / 128 · Скачано: 264 МБ</text>
+<text x="441" y="1370" class="body">Текущий трек.mp3</text>
+<rect x="427" y="1404" width="308" height="5" rx="3" fill="#e8def8"/>
+<rect x="427" y="1404" width="117" height="5" rx="3" fill="#6750a4"/>
+<rect x="536" y="1627" width="90" height="4" rx="2" fill="#302d36"/>
+<text x="786" y="900" class="label">08 · Загрузка завершена</text>
+<rect x="786" y="918" width="340" height="728" rx="20" fill="#ffffff" stroke="#d5d0de"/>
+<text x="806" y="945" class="small">9:41</text>
+<text x="808" y="988" class="title">‹</text>
+<text x="838" y="988" class="title">Импорт по ссылке</text>
+<rect x="802" y="1014" width="308" height="59" rx="5" fill="#fff" stroke="#8b8495"/>
+<text x="812" y="1028" class="small">Ссылка на коллекцию</text>
+<text x="812" y="1053" class="body">https://disk.yandex.ru/d/…</text>
+<rect x="802" y="1085" width="308" height="59" rx="5" fill="#fff" stroke="#8b8495"/>
+<text x="812" y="1099" class="small">Название коллекции</text>
+<text x="812" y="1124" class="body">West Coast Swing</text>
+<rect x="802" y="1156" width="308" height="40" rx="20" fill="#6750a4"/>
+<text x="914" y="1181" class="white">Скачать</text>
+<text x="868" y="1230" class="purple">Добавить без скачивания</text>
+<rect x="802" y="1252" width="308" height="153" rx="12" fill="#f3edf7"/>
+<text x="816" y="1277" class="cardtitle">West Coast Swing</text>
+<text x="816" y="1299" class="body">Хранилище: Музыка · Изменить</text>
+<text x="816" y="1320" class="body">Загрузка завершена</text>
+<text x="816" y="1341" class="body">Добавлено в коллекцию: 128</text>
+<text x="816" y="1362" class="body">Загружено: 128 · Пропущено: 0</text>
+<text x="816" y="1383" class="body">Загружено ранее: 0</text>
+<rect x="911" y="1627" width="90" height="4" rx="2" fill="#302d36"/>
+<text x="1161" y="900" class="label">09 · Ошибка ссылки</text>
+<rect x="1161" y="918" width="340" height="728" rx="20" fill="#ffffff" stroke="#d5d0de"/>
+<text x="1181" y="945" class="small">9:41</text>
+<text x="1183" y="988" class="title">‹</text>
+<text x="1213" y="988" class="title">Импорт по ссылке</text>
+<rect x="1177" y="1014" width="308" height="59" rx="5" fill="#fff" stroke="#8b8495"/>
+<text x="1187" y="1028" class="small">Ссылка на коллекцию</text>
+<text x="1187" y="1053" class="body">https://example.com/…</text>
+<rect x="1177" y="1085" width="308" height="59" rx="5" fill="#fff" stroke="#8b8495"/>
+<text x="1187" y="1099" class="small">Название коллекции</text>
+<text x="1187" y="1124" class="body"> </text>
+<rect x="1177" y="1156" width="308" height="40" rx="20" fill="#e6e1e9"/>
+<text x="1289" y="1181" class="small">Скачать</text>
+<text x="1243" y="1230" class="purple">Добавить без скачивания</text>
+<text x="1177" y="1269" class="error">Неизвестный тип ссылки</text>
+<rect x="1177" y="1287" width="308" height="69" rx="12" fill="#f3edf7"/>
+<text x="1191" y="1312" class="cardtitle">Информация о загрузке</text>
+<text x="1191" y="1334" class="body">Хранилище: Музыка · Изменить</text>
+<rect x="1286" y="1627" width="90" height="4" rx="2" fill="#302d36"/>
+<text x="1536" y="900" class="label">10 · Ошибка загрузки</text>
+<rect x="1536" y="918" width="340" height="728" rx="20" fill="#ffffff" stroke="#d5d0de"/>
+<text x="1556" y="945" class="small">9:41</text>
+<text x="1558" y="988" class="title">‹</text>
+<text x="1588" y="988" class="title">Импорт по ссылке</text>
+<rect x="1552" y="1014" width="308" height="59" rx="5" fill="#fff" stroke="#8b8495"/>
+<text x="1562" y="1028" class="small">Ссылка на коллекцию</text>
+<text x="1562" y="1053" class="body">https://disk.yandex.ru/d/…</text>
+<rect x="1552" y="1085" width="308" height="59" rx="5" fill="#fff" stroke="#8b8495"/>
+<text x="1562" y="1099" class="small">Название коллекции</text>
+<text x="1562" y="1124" class="body">West Coast Swing</text>
+<rect x="1552" y="1156" width="308" height="40" rx="20" fill="#e6e1e9"/>
+<text x="1664" y="1181" class="small">Скачать</text>
+<rect x="1552" y="1208" width="308" height="40" rx="20" fill="#6750a4"/>
+<text x="1664" y="1233" class="white">Возобновить</text>
+<rect x="1552" y="1260" width="308" height="90" rx="12" fill="#f3edf7"/>
+<text x="1566" y="1285" class="cardtitle">West Coast Swing</text>
+<text x="1566" y="1307" class="body">Хранилище: Музыка</text>
+<text x="1566" y="1328" class="body">Ошибка: не удалось загрузить файл</text>
+<rect x="1661" y="1627" width="90" height="4" rx="2" fill="#302d36"/>
+<text x="36" y="1700" class="label">11 · Завершено с ошибками</text>
+<rect x="36" y="1718" width="340" height="728" rx="20" fill="#ffffff" stroke="#d5d0de"/>
+<text x="56" y="1745" class="small">9:41</text>
+<text x="58" y="1788" class="title">‹</text>
+<text x="88" y="1788" class="title">Обновление из сети</text>
+<text x="52" y="1834" class="cardtitle">Коллекция: West Coast Swing</text>
+<rect x="52" y="1852" width="308" height="69" rx="12" fill="#f3edf7"/>
+<text x="66" y="1877" class="cardtitle">Хранилище: Музыка</text>
+<text x="66" y="1899" class="body">Изменить</text>
+<rect x="52" y="1933" width="308" height="40" rx="20" fill="#6750a4"/>
+<text x="164" y="1958" class="white">Возобновить</text>
+<rect x="52" y="1985" width="308" height="111" rx="12" fill="#f3edf7"/>
+<text x="66" y="2010" class="cardtitle">Музыка</text>
+<text x="66" y="2032" class="body">Завершено с ошибками.</text>
+<text x="66" y="2053" class="body">Добавлено в коллекцию: 120</text>
+<text x="66" y="2074" class="body">Загружено: 120 · Пропущено: 8</text>
+<rect x="52" y="2108" width="308" height="69" rx="12" fill="#f3edf7"/>
+<text x="66" y="2133" class="cardtitle">Метаданные</text>
+<text x="66" y="2155" class="body">Загрузка завершена</text>
+<rect x="161" y="2427" width="90" height="4" rx="2" fill="#302d36"/>
+<text x="411" y="1700" class="label">12 · Отмена и повтор</text>
+<rect x="411" y="1718" width="340" height="728" rx="20" fill="#ffffff" stroke="#d5d0de"/>
+<text x="431" y="1745" class="small">9:41</text>
+<text x="433" y="1788" class="title">‹</text>
+<text x="463" y="1788" class="title">Обновление из сети</text>
+<text x="427" y="1834" class="cardtitle">Коллекция: West Coast Swing</text>
+<rect x="427" y="1852" width="308" height="69" rx="12" fill="#f3edf7"/>
+<text x="441" y="1877" class="cardtitle">Хранилище: Музыка</text>
+<text x="441" y="1899" class="body">Изменить</text>
+<rect x="427" y="1933" width="308" height="40" rx="20" fill="#6750a4"/>
+<text x="539" y="1958" class="white">Возобновить</text>
+<rect x="427" y="1985" width="308" height="69" rx="12" fill="#f3edf7"/>
+<text x="441" y="2010" class="cardtitle">Музыка</text>
+<text x="441" y="2032" class="body">Отменено</text>
+<rect x="427" y="2066" width="308" height="69" rx="12" fill="#f3edf7"/>
+<text x="441" y="2091" class="cardtitle">Метаданные</text>
+<text x="441" y="2113" class="body">В очереди</text>
+<rect x="536" y="2427" width="90" height="4" rx="2" fill="#302d36"/>
+<text x="786" y="1700" class="label">13 · Подготовка</text>
+<rect x="786" y="1718" width="340" height="728" rx="20" fill="#ffffff" stroke="#d5d0de"/>
+<text x="806" y="1745" class="small">9:41</text>
+<text x="808" y="1788" class="title">‹</text>
+<text x="838" y="1788" class="title">Обновление из сети</text>
+<text x="802" y="1834" class="cardtitle">Коллекция: West Coast Swing</text>
+<rect x="802" y="1852" width="308" height="69" rx="12" fill="#f3edf7"/>
+<text x="816" y="1877" class="cardtitle">Хранилище: Музыка</text>
+<text x="816" y="1899" class="body">Изменить</text>
+<rect x="802" y="1933" width="308" height="40" rx="20" fill="#6750a4"/>
+<text x="914" y="1958" class="white">Отменить</text>
+<rect x="802" y="1985" width="308" height="69" rx="12" fill="#f3edf7"/>
+<text x="816" y="2010" class="cardtitle">Музыка</text>
+<text x="816" y="2032" class="body">Читаю структуру…</text>
+<rect x="802" y="2066" width="308" height="69" rx="12" fill="#f3edf7"/>
+<text x="816" y="2091" class="cardtitle">Метаданные</text>
+<text x="816" y="2113" class="body">В очереди</text>
+<rect x="911" y="2427" width="90" height="4" rx="2" fill="#302d36"/>
+<text x="1161" y="1700" class="label">14 · Добавление в аудиотеку</text>
+<rect x="1161" y="1718" width="340" height="728" rx="20" fill="#ffffff" stroke="#d5d0de"/>
+<text x="1181" y="1745" class="small">9:41</text>
+<text x="1183" y="1788" class="title">‹</text>
+<text x="1213" y="1788" class="title">Импорт по ссылке</text>
+<rect x="1177" y="1814" width="308" height="59" rx="5" fill="#fff" stroke="#8b8495"/>
+<text x="1187" y="1828" class="small">Ссылка на коллекцию</text>
+<text x="1187" y="1853" class="body">https://disk.yandex.ru/d/…</text>
+<rect x="1177" y="1885" width="308" height="59" rx="5" fill="#fff" stroke="#8b8495"/>
+<text x="1187" y="1899" class="small">Название коллекции</text>
+<text x="1187" y="1924" class="body">West Coast Swing</text>
+<rect x="1177" y="1956" width="308" height="40" rx="20" fill="#e6e1e9"/>
+<text x="1289" y="1981" class="small">Скачать</text>
+<rect x="1177" y="2008" width="308" height="40" rx="20" fill="#6750a4"/>
+<text x="1289" y="2033" class="white">Отменить</text>
+<rect x="1177" y="2060" width="308" height="90" rx="12" fill="#f3edf7"/>
+<text x="1191" y="2085" class="cardtitle">West Coast Swing</text>
+<text x="1191" y="2107" class="body">Хранилище: Музыка</text>
+<text x="1191" y="2128" class="body">Добавляю в аудиотеку…</text>
+<rect x="1286" y="2427" width="90" height="4" rx="2" fill="#302d36"/>
+<text x="1536" y="1700" class="label">15 · Выбор коллекции</text>
+<rect x="1536" y="1718" width="340" height="728" rx="20" fill="#ffffff" stroke="#d5d0de"/>
+<text x="1556" y="1745" class="small">9:41</text>
+<text x="1558" y="1788" class="title">‹</text>
+<text x="1588" y="1788" class="title">Импорт по ссылке</text>
+<rect x="1552" y="1814" width="308" height="59" rx="5" fill="#fff" stroke="#8b8495"/>
+<text x="1562" y="1828" class="small">Ссылка на коллекцию</text>
+<text x="1562" y="1853" class="body">https://disk.yandex.ru/d/…</text>
+<rect x="1552" y="1885" width="308" height="59" rx="5" fill="#fff" stroke="#8b8495"/>
+<text x="1562" y="1899" class="small">Название коллекции</text>
+<text x="1562" y="1924" class="body">Выберите коллекцию  ⌄</text>
+<rect x="1552" y="1956" width="308" height="90" rx="12" fill="#f3edf7"/>
+<text x="1566" y="1981" class="cardtitle">Доступные коллекции</text>
+<text x="1566" y="2003" class="body">Музыка / West Coast Swing</text>
+<text x="1566" y="2024" class="body">Музыка / Blues</text>
+<rect x="1552" y="2058" width="308" height="40" rx="20" fill="#e6e1e9"/>
+<text x="1664" y="2083" class="small">Скачать</text>
+<text x="1618" y="2132" class="purple">Добавить без скачивания</text>
+<rect x="1661" y="2427" width="90" height="4" rx="2" fill="#302d36"/>
+</svg>

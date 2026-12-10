@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1680" height="1230" viewBox="0 0 1680 1230">
+<rect width="100%" height="100%" fill="#f2f0f7"/>
+<style>text{font-family:Roboto,Arial,sans-serif;fill:#272331}.label{font-size:18px;font-weight:700}.note{font-size:13px;fill:#6b6573}.title{font-size:19px;font-weight:600}.main{font-size:16px}.muted{font-size:13px;fill:#6b6573}.track{font-size:14px}.details{font-size:14px;font-weight:600;fill:#6750a4}.error{font-size:14px;fill:#b3261e}.info{font-size:14px;fill:#514c59}</style>
+<text x="45" y="48" style="font-size:26px;font-weight:700">Блок коллекции · основной вид и сведения</text>
+<text x="45" y="76" class="note">Концепт: сведения по умолчанию закрыты; названия и числа приведены для примера</text>
+<text x="45" y="125" class="label">01 · До скачивания</text>
+<rect x="45" y="145" width="500" height="450" rx="20" fill="#fff" stroke="#d9d3df"/>
+<text x="69" y="184" class="title">‹</text>
+<text x="101" y="184" class="title">Импорт по ссылке</text>
+<text x="69" y="228" class="muted">КОЛЛЕКЦИЯ</text>
+<rect x="65" y="245" width="460" height="245" rx="16" fill="#f3edf7"/>
+<text x="85" y="279" class="title">West Coast Swing</text>
+<text x="85" y="311" class="main">128 треков</text>
+<line x1="85" y1="336" x2="505" y2="336" stroke="#d8d0df"/>
+<text x="85" y="358" class="details">Сведения  ⌄</text>
+<text x="590" y="125" class="label">02 · Загрузка</text>
+<rect x="590" y="145" width="500" height="450" rx="20" fill="#fff" stroke="#d9d3df"/>
+<text x="614" y="184" class="title">‹</text>
+<text x="646" y="184" class="title">Импорт по ссылке</text>
+<text x="614" y="228" class="muted">КОЛЛЕКЦИЯ</text>
+<rect x="610" y="245" width="460" height="245" rx="16" fill="#f3edf7"/>
+<text x="630" y="279" class="title">West Coast Swing</text>
+<text x="630" y="311" class="main">48 из 128 треков</text>
+<rect x="630" y="332" width="420" height="6" rx="3" fill="#ded5eb"/>
+<rect x="630" y="332" width="158" height="6" rx="3" fill="#6750a4"/>
+<text x="630" y="360" class="muted">Сейчас скачивается</text>
+<text x="630" y="383" class="track">Artist — Track name.mp3</text>
+<line x1="630" y1="399" x2="1050" y2="399" stroke="#d8d0df"/>
+<text x="630" y="421" class="details">Сведения  ⌄</text>
+<text x="1135" y="125" class="label">03 · Несколько файлов</text>
+<rect x="1135" y="145" width="500" height="450" rx="20" fill="#fff" stroke="#d9d3df"/>
+<text x="1159" y="184" class="title">‹</text>
+<text x="1191" y="184" class="title">Импорт по ссылке</text>
+<text x="1159" y="228" class="muted">КОЛЛЕКЦИЯ</text>
+<rect x="1155" y="245" width="460" height="245" rx="16" fill="#f3edf7"/>
+<text x="1175" y="279" class="title">West Coast Swing</text>
+<text x="1175" y="311" class="main">48 из 128 треков</text>
+<rect x="1175" y="332" width="420" height="6" rx="3" fill="#ded5eb"/>
+<rect x="1175" y="332" width="158" height="6" rx="3" fill="#6750a4"/>
+<text x="1175" y="360" class="muted">Сейчас скачиваются</text>
+<text x="1175" y="383" class="track">Artist — First track.mp3</text>
+<text x="1175" y="405" class="track">Artist — Second track.mp3</text>
+<line x1="1175" y1="421" x2="1595" y2="421" stroke="#d8d0df"/>
+<text x="1175" y="443" class="details">Сведения  ⌄</text>
+<text x="45" y="660" class="label">04 · Завершено</text>
+<rect x="45" y="680" width="500" height="450" rx="20" fill="#fff" stroke="#d9d3df"/>
+<text x="69" y="719" class="title">‹</text>
+<text x="101" y="719" class="title">Импорт по ссылке</text>
+<text x="69" y="763" class="muted">КОЛЛЕКЦИЯ</text>
+<rect x="65" y="780" width="460" height="245" rx="16" fill="#f3edf7"/>
+<text x="85" y="814" class="title">West Coast Swing <tspan fill="#6750a4">✓</tspan></text>
+<text x="85" y="874" class="main">128 треков добавлено</text>
+<line x1="85" y1="899" x2="505" y2="899" stroke="#d8d0df"/>
+<text x="85" y="921" class="details">Сведения  ⌄</text>
+<text x="590" y="660" class="label">05 · Сведения раскрыты</text>
+<rect x="590" y="680" width="500" height="450" rx="20" fill="#fff" stroke="#d9d3df"/>
+<text x="614" y="719" class="title">‹</text>
+<text x="646" y="719" class="title">Импорт по ссылке</text>
+<text x="614" y="763" class="muted">КОЛЛЕКЦИЯ</text>
+<rect x="610" y="780" width="460" height="313" rx="16" fill="#f3edf7"/>
+<text x="630" y="814" class="title">West Coast Swing <tspan fill="#6750a4">✓</tspan></text>
+<text x="630" y="874" class="main">128 треков добавлено</text>
+<line x1="630" y1="899" x2="1050" y2="899" stroke="#d8d0df"/>
+<text x="630" y="921" class="details">Сведения  ⌃</text>
+<text x="630" y="945" class="info">Хранилище: Музыка</text>
+<text x="630" y="966" class="info">Файлов в источнике: 128</text>
+<text x="630" y="987" class="info">Папок: 4</text>
+<text x="630" y="1008" class="info">Загружено: 128</text>
+<text x="630" y="1029" class="info">Пропущено: 0</text>
+<text x="630" y="1050" class="info">Загружено ранее: 0</text>
+<text x="1135" y="660" class="label">06 · Ошибка</text>
+<rect x="1135" y="680" width="500" height="450" rx="20" fill="#fff" stroke="#d9d3df"/>
+<text x="1159" y="719" class="title">‹</text>
+<text x="1191" y="719" class="title">Импорт по ссылке</text>
+<text x="1159" y="763" class="muted">КОЛЛЕКЦИЯ</text>
+<rect x="1155" y="780" width="460" height="245" rx="16" fill="#f3edf7"/>
+<text x="1175" y="814" class="title">West Coast Swing</text>
+<text x="1175" y="846" class="error">Загрузка завершена с ошибками</text>
+<text x="1175" y="874" class="main">120 треков добавлено</text>
+<line x1="1175" y1="899" x2="1595" y2="899" stroke="#d8d0df"/>
+<text x="1175" y="921" class="details">Сведения  ⌄</text>
+</svg>
