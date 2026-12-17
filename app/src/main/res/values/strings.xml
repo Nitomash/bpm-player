@@ -337,4 +337,9 @@
     <string name="import_notification_preparing">Подготовка…</string>
     <string name="sidecar_sync_failed">Не удалось сохранить метаданные. Приложение повторит попытку.</string>
     <string name="playback_error">Не удалось воспроизвести трек. Проверьте подключение к интернету и доступность файла.</string>
+    <string name="library_selection_play">Играть</string>
+    <string name="library_selection_save">Сохранить как плейлист</string>
+    <string name="library_selection_remove_title">Удалить копии с устройства?</string>
+    <string name="library_selection_remove_message">Удалить локальные копии выбранных онлайн-треков: %1$d?</string>
+    <string name="library_select_folder">Выделить папку</string>
 </resources>

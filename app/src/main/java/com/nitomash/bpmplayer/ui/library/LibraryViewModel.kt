@@ -15,6 +15,11 @@ import com.nitomash.bpmplayer.domain.linkimport.ImportRequest
 import com.nitomash.bpmplayer.domain.linkimport.ImportOrigin
 import com.nitomash.bpmplayer.R
 import com.nitomash.bpmplayer.data.music.SidecarSyncManager
+import com.nitomash.bpmplayer.data.player.GeneratedPlaylist
+import com.nitomash.bpmplayer.data.player.GeneratedPlaylistStore
+import com.nitomash.bpmplayer.data.player.PlaybackSession
+import com.nitomash.bpmplayer.data.player.toPlayerTrack
+import com.nitomash.bpmplayer.ui.common.SelectAll
 import com.nitomash.bpmplayer.data.playlist.PlaylistListSorter
 import com.nitomash.bpmplayer.data.playlist.PlaylistRepository
 import com.nitomash.bpmplayer.data.playlist.PlaylistSummary
@@ -55,6 +60,8 @@ class LibraryViewModel @Inject constructor(
     private val appLibraryRootRepository: AppLibraryRootRepository,
     private val offlineTrackRepository: OfflineTrackRepository,
     private val importCoordinator: ImportCoordinator,
+    private val generatedStore: GeneratedPlaylistStore,
+    private val playbackSession: PlaybackSession,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
 
@@ -148,6 +155,112 @@ class LibraryViewModel @Inject constructor(
             else playlistRepository.observePlaylistIdsContaining(id)
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    private val _selectionMode = MutableStateFlow(false)
+    val selectionMode = _selectionMode.asStateFlow()
+    private val _selectedIds = MutableStateFlow<Set<Long>>(emptySet())
+    val selectedIds = _selectedIds.asStateFlow()
+    private val _storageStates = MutableStateFlow<Map<Long, OfflineTrackState>>(emptyMap())
+    val storageStates = _storageStates.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            combine(_selectedIds, tracks, networkPlaybackTrackIds) { ids, _, _ -> ids }
+                .collect { ids ->
+                    _storageStates.value = ids.associateWith { offlineTrackRepository.state(it) }
+                }
+        }
+    }
+
+    fun enterSelection(id: Long) {
+        _selectedIds.value = setOf(id)
+        _selectionMode.value = true
+    }
+
+    fun exitSelection() {
+        _selectionMode.value = false
+        _selectedIds.value = emptySet()
+    }
+
+    fun toggleSelected(id: Long) {
+        _selectedIds.value = if (id in _selectedIds.value) _selectedIds.value - id else _selectedIds.value + id
+    }
+
+    fun toggleFolderSelection(folderId: Long) {
+        val ids = content.value?.tracksOf(folderId).orEmpty().map { it.id }
+        _selectedIds.value = SelectAll.toggledWithin(ids, _selectedIds.value)
+    }
+
+    fun toggleSelectAll() {
+        val library = content.value ?: return
+        val ids = library.visibleFolders.flatMap { library.tracksOf(it.id) }.map { it.id }
+        _selectedIds.value = SelectAll.toggledWithin(ids, _selectedIds.value)
+    }
+
+    private fun selectedTracks(): List<TrackEntity> {
+        val library = content.value ?: return emptyList()
+        val visible = library.visibleFolders.flatMap { library.tracksOf(it.id) }
+        val remaining = tracks.value.orEmpty().filter { track -> visible.none { it.id == track.id } }
+        return (visible + remaining).filter { it.id in _selectedIds.value }
+    }
+
+    fun playSelected() {
+        val selected = selectedTracks()
+        if (selected.isEmpty()) return
+        val name = context.getString(R.string.playlist_new_default)
+        generatedStore.put(GeneratedPlaylist(name, selected))
+        playbackSession.openQueue(selected.map { it.toPlayerTrack() }, playlistId = null, startIndex = 0, generated = true, playlistName = name)
+        exitSelection()
+    }
+
+    fun saveSelected(name: String) {
+        val ids = selectedTracks().map { it.id }
+        if (ids.isEmpty() || name.isBlank()) return
+        viewModelScope.launch {
+            playlistRepository.createWithTracks(name.trim(), ids)
+            exitSelection()
+        }
+    }
+
+    fun addSelectedToPlaylist(playlistId: Long) {
+        val ids = selectedTracks().map { it.id }
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            playlistRepository.addTracks(playlistId, ids)
+            exitSelection()
+        }
+    }
+
+    fun downloadSelected() {
+        val ids = _selectedIds.value.toList()
+        viewModelScope.launch {
+            try {
+                val eligible = ids.filter { offlineTrackRepository.state(it) == OfflineTrackState.ONLINE }
+                if (eligible.isEmpty()) return@launch
+                val session = importCoordinator.open()
+                val requests = eligible.map { ImportRequest(link = "", targetFolderName = null, offlineTrackId = it, origin = ImportOrigin.OFFLINE) }
+                if (session == null || importCoordinator.enqueue(session, requests) == null) {
+                    _error.emit(context.getString(R.string.import_busy))
+                } else exitSelection()
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                _error.emit(context.getString(R.string.editor_offline_error))
+            }
+        }
+    }
+
+    fun removeSelectedOfflineCopies() {
+        val ids = _selectedIds.value.toList()
+        viewModelScope.launch {
+            var failed = false
+            ids.forEach { id ->
+                if (offlineTrackRepository.state(id) == OfflineTrackState.DOWNLOADED && !offlineTrackRepository.remove(id)) failed = true
+            }
+            if (failed) _error.emit(context.getString(R.string.editor_offline_error))
+            exitSelection()
+        }
+    }
 
     fun setSearchQuery(query: String) {
         _searchQuery.value = query
