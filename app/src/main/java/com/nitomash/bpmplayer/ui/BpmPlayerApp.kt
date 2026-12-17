@@ -49,6 +49,7 @@ import com.nitomash.bpmplayer.ui.about.ABOUT_ROUTE
 import com.nitomash.bpmplayer.ui.about.AboutScreen
 import com.nitomash.bpmplayer.ui.editor.MassBpmScreen
 import com.nitomash.bpmplayer.ui.editor.MassBpmViewModel
+import com.nitomash.bpmplayer.ui.editor.MassBpmNavigation
 import com.nitomash.bpmplayer.ui.importlink.IMPORT_ARG_FOLDER_ID
 import com.nitomash.bpmplayer.ui.importlink.IMPORT_ARG_JOB_ID
 import com.nitomash.bpmplayer.ui.importlink.IMPORT_ARG_LINKS
@@ -72,6 +73,7 @@ import com.nitomash.bpmplayer.ui.testing.BetaIntroViewModel
 @Composable
 fun BpmPlayerApp(
     importNavigation: ImportNavigation,
+    massBpmNavigation: MassBpmNavigation,
     showLinkHandlingHint: Boolean,
     startupHintDismissed: Boolean,
     importHintDismissed: Boolean,
@@ -85,6 +87,7 @@ fun BpmPlayerApp(
     var pendingPlaylistId by rememberSaveable { mutableStateOf<Long?>(null) }
     var pendingGeneratedPlaylist by rememberSaveable { mutableStateOf(false) }
     var handledImportRequestId by rememberSaveable { mutableStateOf(0L) }
+    var handledMassBpmRequestId by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingCollectionRequestId by rememberSaveable { mutableStateOf<Long?>(null) }
     var pendingCollectionLinks by rememberSaveable { mutableStateOf(emptyList<String>()) }
     val pendingCollectionRequest = pendingCollectionRequestId?.let { requestId ->
@@ -93,6 +96,16 @@ fun BpmPlayerApp(
 
     val nestedOffsetPx = rememberNestedOffsetPx()
     val importRequest by importNavigation.openRequests.collectAsStateWithLifecycle(initialValue = null)
+    val massBpmRequest by massBpmNavigation.openRequests.collectAsStateWithLifecycle(initialValue = null)
+
+    LaunchedEffect(massBpmRequest?.sequence) {
+        val request = massBpmRequest ?: return@LaunchedEffect
+        if (request.sequence == handledMassBpmRequestId) return@LaunchedEffect
+        handledMassBpmRequestId = request.sequence
+        if (navController.currentDestination?.route?.startsWith(MassBpmViewModel.ROUTE) != true) {
+            navController.navigate("${MassBpmViewModel.ROUTE}?sessionId=${request.sessionId}") { launchSingleTop = true }
+        }
+    }
 
     LaunchedEffect(Unit) {
         betaIntroViewModel.mark(TesterBeacon.NAV_LIBRARY_OPENED)
@@ -244,7 +257,7 @@ fun BpmPlayerApp(
                 }
             }
             composable(
-                route = "${MassBpmViewModel.ROUTE}?allTracks={allTracks}&folderIds={folderIds}",
+                route = "${MassBpmViewModel.ROUTE}?allTracks={allTracks}&folderIds={folderIds}&sessionId={sessionId}",
                 arguments = listOf(
                     navArgument(MassBpmViewModel.ARG_ALL_TRACKS) {
                         type = NavType.BoolType
@@ -253,6 +266,11 @@ fun BpmPlayerApp(
                     navArgument(MassBpmViewModel.ARG_FOLDER_IDS) {
                         type = NavType.StringType
                         defaultValue = ""
+                    },
+                    navArgument(MassBpmViewModel.ARG_SESSION_ID) {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
                     },
                 ),
             ) { entry ->

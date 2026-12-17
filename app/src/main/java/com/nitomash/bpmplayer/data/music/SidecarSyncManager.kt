@@ -2,6 +2,7 @@ package com.nitomash.bpmplayer.data.music
 
 import android.net.Uri
 import android.util.Log
+import com.nitomash.bpmplayer.data.db.BpmDatabase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -11,6 +12,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -18,21 +21,58 @@ import javax.inject.Singleton
 class SidecarSyncManager @Inject constructor(
     private val repository: MusicRepository,
     private val sidecarStore: SidecarStore,
+    private val database: BpmDatabase,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val queue = FlushQueue()
     private val wakeup = Channel<Unit>(Channel.CONFLATED)
+    private val persistentWakeup = Channel<Unit>(Channel.CONFLATED)
+    private val flushMutex = Mutex()
     private val _failedFolders = MutableStateFlow<Set<Long>>(emptySet())
     val failedFolders = _failedFolders.asStateFlow()
 
     init {
         scope.launch { process() }
+        scope.launch { processPersistent() }
+        scope.launch {
+            database.massBpmDao().observePendingSidecars().collect { pending ->
+                if (pending.isNotEmpty()) persistentWakeup.trySend(Unit)
+            }
+        }
     }
 
     fun requestFlush(folderId: Long) {
         val added = queue.enqueue(folderId)
 
         if (added) wakeup.trySend(Unit)
+    }
+
+    fun wakePersistentQueue() {
+        persistentWakeup.trySend(Unit)
+    }
+
+    private suspend fun processPersistent() {
+        val dao = database.massBpmDao()
+        while (true) {
+            val pending = dao.pendingSidecars()
+            if (pending.isEmpty()) {
+                persistentWakeup.receive()
+                continue
+            }
+            for (item in pending) {
+                try {
+                    flushMutex.withLock { flushFolder(item.folderId) }
+                    dao.finishSidecar(item.folderId, item.revision)
+                    _failedFolders.value -= item.folderId
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.e(TAG, "flush failed for folder ${item.folderId}", e)
+                    _failedFolders.value += item.folderId
+                    delay(RETRY_DELAY_MS)
+                }
+            }
+        }
     }
 
     private suspend fun process() {
@@ -43,7 +83,7 @@ class SidecarSyncManager @Inject constructor(
 
             for (folderId in batch) {
                 try {
-                    flushFolder(folderId)
+                    flushMutex.withLock { flushFolder(folderId) }
                     _failedFolders.value -= folderId
                 } catch (e: CancellationException) {
                     throw e

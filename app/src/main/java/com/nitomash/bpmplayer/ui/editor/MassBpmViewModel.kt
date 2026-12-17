@@ -1,16 +1,19 @@
 package com.nitomash.bpmplayer.ui.editor
 
 import androidx.lifecycle.SavedStateHandle
+import com.nitomash.bpmplayer.data.bpm.MassBpmCoordinator
+import com.nitomash.bpmplayer.data.bpm.MassBpmNotifier
+import com.nitomash.bpmplayer.data.bpm.MassBpmConflictException
+import com.nitomash.bpmplayer.data.db.BpmDatabase
+import kotlinx.coroutines.flow.combine
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nitomash.bpmplayer.data.bpm.AutoBpmDetector
-import com.nitomash.bpmplayer.data.bpm.BpmDetectionDispatcher
 import com.nitomash.bpmplayer.data.bpm.BpmDetectionFailure
 import com.nitomash.bpmplayer.data.bpm.BpmDetectionResult
 import com.nitomash.bpmplayer.data.db.entity.BpmSource
 import com.nitomash.bpmplayer.data.db.entity.TrackEntity
 import com.nitomash.bpmplayer.data.music.MusicRepository
-import com.nitomash.bpmplayer.data.music.SidecarSyncManager
 import com.nitomash.bpmplayer.data.music.collectionDisplayPath
 import com.nitomash.bpmplayer.domain.linkimport.AppLibraryRootRepository
 import com.nitomash.bpmplayer.data.player.PlaybackSession
@@ -20,10 +23,8 @@ import com.nitomash.bpmplayer.data.testing.TesterProgress
 import com.nitomash.bpmplayer.ui.library.AutoDetectUiState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,10 +32,9 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.launch
-import java.util.concurrent.ConcurrentLinkedQueue
 import javax.inject.Inject
-import kotlin.math.min
 
 data class BatchTrack(
     val trackId: Long,
@@ -50,17 +50,21 @@ data class BatchTrack(
 private data class PendingBpm(val bpm: Double, val source: BpmSource)
 
 @HiltViewModel
+@OptIn(FlowPreview::class)
 class MassBpmViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val repository: MusicRepository,
-    private val sidecarSync: SidecarSyncManager,
     private val playbackSession: PlaybackSession,
     private val autoBpmDetector: AutoBpmDetector,
     private val testerProgress: TesterProgress,
     private val appLibraryRootRepository: AppLibraryRootRepository,
+    private val coordinator: MassBpmCoordinator,
+    private val database: BpmDatabase,
+    private val notifier: MassBpmNotifier,
 ) : ViewModel() {
 
     private val allTracks: Boolean = savedStateHandle.get<Boolean>(ARG_ALL_TRACKS) ?: true
+    private val expectedSession: String? = savedStateHandle.get<String>(ARG_SESSION_ID)
     private val folderIds: Set<Long> = savedStateHandle.get<String>(ARG_FOLDER_IDS)
         .orEmpty()
         .split(',')
@@ -86,47 +90,87 @@ class MassBpmViewModel @Inject constructor(
 
     private val _saved = MutableSharedFlow<Unit>()
     val saved: SharedFlow<Unit> = _saved.asSharedFlow()
+    private val _discarded = MutableSharedFlow<Unit>()
+    val discarded: SharedFlow<Unit> = _discarded.asSharedFlow()
+    private val _confirmDiscard = MutableSharedFlow<Unit>()
+    val confirmDiscard: SharedFlow<Unit> = _confirmDiscard.asSharedFlow()
 
     val isPlaying: StateFlow<Boolean> = playbackSession.isPlaying
 
-    private val base = mutableListOf<TrackEntity>()
     private val baseItems = mutableListOf<BatchTrack>()
     private val folderNames = mutableMapOf<Long, String>()
     private val trackById = mutableMapOf<Long, TrackEntity>()
     private val pending = mutableMapOf<Long, PendingBpm>()
     private val failedIds = mutableSetOf<Long>()
     private val detectingIds = mutableSetOf<Long>()
-    private val completedIds = mutableSetOf<Long>()
-    private var batchJob: Job? = null
+    private var sessionId: String? = null
+    private val _saveError = MutableStateFlow<String?>(null)
+    val saveError: StateFlow<String?> = _saveError.asStateFlow()
+    private val _conflicts = MutableStateFlow<List<String>>(emptyList())
+    val conflicts: StateFlow<List<String>> = _conflicts.asStateFlow()
+    private val _editing = MutableStateFlow(false)
+    val editing: StateFlow<Boolean> = _editing.asStateFlow()
+    private var conflictIds = emptyList<Long>()
     private var singleDetectJob: Job? = null
 
     init {
         viewModelScope.launch { testerProgress.mark(TesterBeacon.MASS_BPM_SCREEN_OPENED) }
         viewModelScope.launch {
             try {
-                val folders = repository.getFolders().filter { it.id in folderIds }
+                val session = coordinator.open(allTracks, folderIds, expectedSession) ?: return@launch
+                sessionId = session.id
+                val sessionFolders = session.folderIds.split(',').mapNotNull { it.toLongOrNull() }.toSet()
+                val folders = repository.getFolders().filter { it.id in sessionFolders }
                 val rootName = appLibraryRootRepository.getRoot()?.displayName
                 folderNames.putAll(folders.associate { it.id to collectionDisplayPath(rootName, it.storagePath) })
-                val tracks = folders.flatMap { folder ->
-                    repository.getByFolder(folder.id)
-                        .filter { allTracks || it.bpm == null }
-                        .sortedBy { it.title.trim().lowercase() }
-                }
-                base += tracks
+                val ids = database.massBpmDao().items(session.id).map { it.trackId }.toSet()
+                val visible = folders.flatMap { folder ->
+                    repository.getByFolder(folder.id).filter { it.id in ids }.sortedBy { it.title.trim().lowercase() }
+                }.associateBy { it.id }
+                val tracks = database.trackDao().getByIds(ids.toList())
+                    .map { visible[it.id] ?: it }
+                    .sortedWith(compareBy<TrackEntity> { it.folderId }.thenBy { it.title.trim().lowercase() })
                 trackById.putAll(tracks.associateBy { it.id })
                 baseItems += tracks.map { track ->
-                    BatchTrack(
-                        trackId = track.id,
-                        folderId = track.folderId,
-                        folderName = folderNames[track.folderId].orEmpty(),
-                        title = track.title,
-                        accessUri = track.accessUri,
-                        bpm = track.bpm,
-                        bpmSource = track.bpmSource,
-                        status = BatchTrackStatus.IDLE,
-                    )
+                    BatchTrack(track.id, track.folderId, folderNames[track.folderId].orEmpty(), track.title,
+                        track.accessUri, track.bpm, track.bpmSource, BatchTrackStatus.IDLE)
+                }
+                viewModelScope.launch {
+                    combine(database.massBpmDao().observeSession(), database.massBpmDao().observeItems(session.id)) { current, items -> current to items }
+                        .sample(250)
+                        .collect { (current, items) ->
+                            _detecting.value = current?.state == "running" || current?.state == "cancelling"
+                            if (current != null) {
+                                val itemIds = items.mapTo(hashSetOf()) { it.trackId }
+                                baseItems.removeAll { it.trackId !in itemIds }
+                                trackById.keys.retainAll(itemIds)
+                            }
+                            pending.clear()
+                            failedIds.clear()
+                            detectingIds.clear()
+                            items.forEach { item ->
+                                if (item.bpm != null && item.source != null) pending[item.trackId] = PendingBpm(item.bpm, item.source)
+                                if (item.state == "failed" && !item.edited) failedIds += item.trackId
+                                if (item.state == "detecting" && _detecting.value) detectingIds += item.trackId
+                            }
+                            publish()
+                        }
+                }
+                viewModelScope.launch {
+                    try {
+                        if (session.state == "running") coordinator.enqueue(session.id)
+                        if (session.state == "cancelling") coordinator.cancel(session.id)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        _saveError.value = "error"
+                    }
                 }
                 publish()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _saveError.value = "error"
             } finally {
                 _loaded.value = true
             }
@@ -134,107 +178,125 @@ class MassBpmViewModel @Inject constructor(
     }
 
     fun startDetection() {
-        if (batchJob?.isActive == true) return
-        val tracks = base.filter { it.id !in completedIds }
-        if (tracks.isEmpty()) return
-        _detecting.value = true
-        viewModelScope.launch { testerProgress.mark(TesterBeacon.MASS_BPM_BATCH_DETECT_STARTED) }
-        batchJob = viewModelScope.launch {
-            val queue = ConcurrentLinkedQueue(tracks)
-            val results = Channel<Pair<TrackEntity, BpmDetectionResult>>(tracks.size)
+        val id = sessionId ?: return
+        viewModelScope.launch {
             try {
-                coroutineScope {
-                    val workers = min(BpmDetectionDispatcher.permits, tracks.size)
-                    repeat(workers) {
-                        launch {
-                            while (true) {
-                                val track = queue.poll() ?: break
-                                results.send(track to detectTrack(track))
-                            }
-                        }
-                    }
-                    repeat(tracks.size) {
-                        val (track, result) = results.receive()
-                        applyResult(track, result)
-                    }
-                }
-                completedIds.clear()
-            } finally {
-                results.close()
-                detectingIds.clear()
-                _detecting.value = false
-                publish()
+                coordinator.start(id)
+                launch { runCatching { testerProgress.mark(TesterBeacon.MASS_BPM_BATCH_DETECT_STARTED) } }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _saveError.value = "error"
             }
         }
-    }
-
-    private suspend fun detectTrack(track: TrackEntity): BpmDetectionResult {
-        detectingIds += track.id
-        publish()
-        val caller = currentCoroutineContext()
-        return try {
-            autoBpmDetector.detect(
-                track.id,
-                savedBpm = track.bpm,
-                savedSource = track.bpmSource,
-            ) {
-                caller.ensureActive()
-                true
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            android.util.Log.w("BpmMassDetect", "detect crashed for ${track.title}", e)
-            BpmDetectionResult.Failure(BpmDetectionFailure.DECODE_FAILED)
-        }
-    }
-
-    private fun applyResult(track: TrackEntity, result: BpmDetectionResult) {
-        detectingIds -= track.id
-        completedIds += track.id
-        when (result) {
-            is BpmDetectionResult.Success -> {
-                pending[track.id] = PendingBpm(result.bpm, BpmSource.AUTO)
-                failedIds.remove(track.id)
-            }
-            is BpmDetectionResult.Failure -> failedIds += track.id
-        }
-        publish()
     }
 
     fun cancelDetection() {
-        batchJob?.cancel()
+        val id = sessionId ?: return
+        if (_editing.value) return
+        _editing.value = true
+        viewModelScope.launch {
+            try {
+                coordinator.cancel(id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _saveError.value = "error"
+            } finally {
+                _editing.value = false
+            }
+        }
     }
 
     fun saveAll() {
+        val id = sessionId ?: return
+        if (_detecting.value || _editing.value) return
+        _editing.value = true
         viewModelScope.launch {
-            if (pending.isEmpty()) return@launch
-            val bySource = pending.entries.groupBy({ it.value.source }) { entry ->
-                entry.key to entry.value.bpm
+            try {
+                coordinator.save(id)
+                launch { runCatching { testerProgress.mark(TesterBeacon.MASS_BPM_SAVED) } }
+                _saved.emit(Unit)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: MassBpmConflictException) {
+                conflictIds = e.trackIds
+                val current = database.trackDao().getByIds(e.trackIds).associateBy { it.id }
+                _conflicts.value = e.trackIds.map { trackById[it]?.title ?: current[it]?.title ?: "№$it" }
+                _saveError.value = "conflict"
+            } catch (e: Exception) {
+                _saveError.value = "error"
+            } finally {
+                _editing.value = false
             }
-            val affectedFolders = linkedSetOf<Long>()
-            for ((source, entries) in bySource) {
-                val folderIdsHere = entries.mapNotNull { (trackId, _) ->
-                    trackById[trackId]?.folderId
+        }
+    }
+
+    fun clearSaveError() { _saveError.value = null }
+
+    fun resolveConflicts() {
+        val id = sessionId ?: return
+        viewModelScope.launch {
+            try {
+                coordinator.resolveConflicts(id, conflictIds)
+                _saveError.value = null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _saveError.value = "error"
+            }
+        }
+    }
+
+    fun setVisible(visible: Boolean) = notifier.setVisible(visible)
+
+    fun requestBack() {
+        if (_editing.value) return
+        _editing.value = true
+        viewModelScope.launch {
+            try {
+                val id = sessionId
+                if (id == null) {
+                    _discarded.emit(Unit)
+                } else {
+                    val session = database.massBpmDao().current()?.takeIf { it.id == id }
+                    val hasPending = database.massBpmDao().items(id).any { it.bpm != null }
+                    if (hasPending || session?.state == "running" || session?.state == "cancelling") {
+                        _confirmDiscard.emit(Unit)
+                    } else {
+                        coordinator.discard(id)
+                        _discarded.emit(Unit)
+                    }
                 }
-                affectedFolders += folderIdsHere
-                repository.updateBpmBatch(entries.toMap(), source)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _saveError.value = "error"
+            } finally {
+                _editing.value = false
             }
-            affectedFolders.forEach { sidecarSync.requestFlush(it) }
-            pending.clear()
-            failedIds.clear()
-            completedIds.clear()
-            publish()
-            testerProgress.mark(TesterBeacon.MASS_BPM_SAVED)
-            _saved.emit(Unit)
         }
     }
 
     fun discard() {
-        cancelDetection()
+        val id = sessionId ?: return
+        if (_editing.value) return
+        _editing.value = true
         cancelSingleDetect()
         playbackSession.endPreview()
-        viewModelScope.launch { testerProgress.mark(TesterBeacon.MASS_BPM_DISCARDED) }
+        viewModelScope.launch {
+            try {
+                coordinator.discard(id)
+                launch { runCatching { testerProgress.mark(TesterBeacon.MASS_BPM_DISCARDED) } }
+                _discarded.emit(Unit)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _saveError.value = "error"
+            } finally {
+                _editing.value = false
+            }
+        }
     }
 
     fun openTarget(trackId: Long) {
@@ -260,11 +322,22 @@ class MassBpmViewModel @Inject constructor(
 
     fun saveFromEditor(bpm: Double, source: BpmSource) {
         val target = _selectedTarget.value ?: return
-        pending[target.id] = PendingBpm(bpm, source)
-        failedIds.remove(target.id)
-        publish()
-        viewModelScope.launch { testerProgress.mark(TesterBeacon.MASS_BPM_ITEM_EDITED) }
-        dismissEditor()
+        val id = sessionId ?: return
+        if (_editing.value) return
+        _editing.value = true
+        viewModelScope.launch {
+            try {
+                database.massBpmDao().edit(id, target.id, bpm, source)
+                testerProgress.mark(TesterBeacon.MASS_BPM_ITEM_EDITED)
+                dismissEditor()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _saveError.value = "error"
+            } finally {
+                _editing.value = false
+            }
+        }
     }
 
     fun autoDetectSingle() {
@@ -338,6 +411,7 @@ class MassBpmViewModel @Inject constructor(
     companion object {
         const val ARG_ALL_TRACKS = "allTracks"
         const val ARG_FOLDER_IDS = "folderIds"
+        const val ARG_SESSION_ID = "sessionId"
         const val ROUTE = "mass_bpm"
 
         fun route(scope: MassBpmScope, folderIds: Set<Long>): String =

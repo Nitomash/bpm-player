@@ -290,15 +290,23 @@ class MusicRepositoryImpl @Inject constructor(
     }
 
     override suspend fun updateBpmBatch(updates: Map<Long, Double>, source: BpmSource): Set<Long> {
-        if (updates.isEmpty()) return emptySet()
+        return updateBpmBatches(mapOf(source to updates))
+    }
+
+    override suspend fun updateBpmBatches(updates: Map<BpmSource, Map<Long, Double>>): Set<Long> {
         return database.withTransaction {
-            val selectedById = trackDao.getByIds(updates.keys.toList()).associateBy { it.id }
-            val selected = updates.keys.mapNotNull(selectedById::get)
-            val candidates = selected.groupBy { it.folderId }.flatMap { (folderId, tracks) ->
-                trackDao.getByDuplicateKeys(folderId, tracks.map { it.duplicateKey })
+            val folders = linkedSetOf<Long>()
+            for ((source, values) in updates) {
+                if (values.isEmpty()) continue
+                val selectedById = trackDao.getByIds(values.keys.toList()).associateBy { it.id }
+                val selected = values.keys.mapNotNull(selectedById::get)
+                val candidates = selected.groupBy { it.folderId }.flatMap { (folderId, tracks) ->
+                    trackDao.getByDuplicateKeys(folderId, tracks.map { it.duplicateKey })
+                }
+                trackDao.updateBpmBatch(planBpmUpdates(selected, candidates, values, source), source)
+                folders += selected.map { it.folderId }
             }
-            trackDao.updateBpmBatch(planBpmUpdates(selected, candidates, updates, source), source)
-            selected.map { it.folderId }.toSet()
+            folders
         }
     }
 

@@ -24,6 +24,11 @@ import com.nitomash.bpmplayer.data.db.entity.TagEntity
 import com.nitomash.bpmplayer.data.db.entity.TrackEntity
 import com.nitomash.bpmplayer.data.db.entity.TrackSourceEntity
 import com.nitomash.bpmplayer.data.db.entity.TrackTagEntity
+import com.nitomash.bpmplayer.data.bpm.MassBpmDao
+import com.nitomash.bpmplayer.data.bpm.MassBpmSession
+import com.nitomash.bpmplayer.data.bpm.MassBpmItem
+import com.nitomash.bpmplayer.data.bpm.PendingSidecar
+import com.nitomash.bpmplayer.data.bpm.MassBpmOriginal
 
 @Database(
     entities = [
@@ -38,8 +43,12 @@ import com.nitomash.bpmplayer.data.db.entity.TrackTagEntity
         PlaylistOrderEntity::class,
         ImportJobEntity::class,
         TrackSourceEntity::class,
+        MassBpmSession::class,
+        MassBpmItem::class,
+        PendingSidecar::class,
+        MassBpmOriginal::class,
     ],
-    version = 25,
+    version = 26,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -51,8 +60,19 @@ abstract class BpmDatabase : RoomDatabase() {
     abstract fun trackTagDao(): TrackTagDao
     abstract fun playlistDao(): PlaylistDao
     abstract fun importJobDao(): ImportJobDao
+    abstract fun massBpmDao(): MassBpmDao
 
     companion object {
+        val MIGRATION_25_26 = object : Migration(25, 26) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("CREATE TABLE IF NOT EXISTS mass_bpm_session (id TEXT NOT NULL PRIMARY KEY, allTracks INTEGER NOT NULL, folderIds TEXT NOT NULL, state TEXT NOT NULL)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS mass_bpm_items (sessionId TEXT NOT NULL, trackId INTEGER NOT NULL, originalBpm REAL, originalSource INTEGER, bpm REAL, source INTEGER, state TEXT NOT NULL, edited INTEGER NOT NULL, PRIMARY KEY(sessionId, trackId))")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_mass_bpm_items_sessionId ON mass_bpm_items(sessionId)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS sidecar_pending (folderId INTEGER NOT NULL PRIMARY KEY, revision INTEGER NOT NULL)")
+                db.execSQL("CREATE TABLE IF NOT EXISTS mass_bpm_originals (sessionId TEXT NOT NULL, selectedId INTEGER NOT NULL, trackId INTEGER NOT NULL, bpm REAL, source INTEGER, PRIMARY KEY(sessionId, selectedId, trackId))")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_mass_bpm_originals_sessionId ON mass_bpm_originals(sessionId)")
+            }
+        }
         val MIGRATION_24_25 = object : Migration(24, 25) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE import_jobs ADD COLUMN has_audio INTEGER")

@@ -28,6 +28,7 @@ interface MusicRepository {
     suspend fun updateBpm(trackId: Long, bpm: Double, source: BpmSource)
     suspend fun updateDurationIfUnknown(trackId: Long, durationMs: Long)
     suspend fun updateBpmBatch(updates: Map<Long, Double>, source: BpmSource): Set<Long>
+    suspend fun updateBpmBatches(updates: Map<BpmSource, Map<Long, Double>>): Set<Long>
     suspend fun buildSidecarRecords(folderId: Long): List<SidecarTrackRecord>
     suspend fun applySidecarRecords(folderId: Long, records: List<SidecarTrackRecord>)
     suspend fun importSidecarFile(folderId: Long, fileUri: Uri): Int

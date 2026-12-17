@@ -7,6 +7,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nitomash.bpmplayer.data.db.entity.FolderEntity
 import com.nitomash.bpmplayer.data.db.entity.TrackEntity
+import com.nitomash.bpmplayer.data.db.BpmDatabase
+import com.nitomash.bpmplayer.data.bpm.MassBpmCoordinator
 import com.nitomash.bpmplayer.data.music.MusicRepository
 import com.nitomash.bpmplayer.data.music.OfflineTrackRepository
 import com.nitomash.bpmplayer.data.music.OfflineTrackState
@@ -62,8 +64,24 @@ class LibraryViewModel @Inject constructor(
     private val importCoordinator: ImportCoordinator,
     private val generatedStore: GeneratedPlaylistStore,
     private val playbackSession: PlaybackSession,
+    private val database: BpmDatabase,
+    private val massBpmCoordinator: MassBpmCoordinator,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
+
+    suspend fun existingMassBpm(): String? {
+        val dao = database.massBpmDao()
+        val session = dao.current() ?: return null
+        if (session.state == "running" || session.state == "cancelling" || dao.items(session.id).any { it.bpm != null }) {
+            return session.id
+        }
+        massBpmCoordinator.discard(session.id)
+        return null
+    }
+
+    suspend fun resetMassBpm(id: String) {
+        if (database.massBpmDao().current()?.id == id) massBpmCoordinator.discard(id)
+    }
 
     val folders: StateFlow<List<FolderEntity>?> = repository.observeFolders()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)

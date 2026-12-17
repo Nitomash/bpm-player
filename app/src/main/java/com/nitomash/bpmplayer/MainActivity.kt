@@ -17,6 +17,9 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import com.nitomash.bpmplayer.R
 import com.nitomash.bpmplayer.data.linkimport.ImportActions
+import com.nitomash.bpmplayer.data.bpm.MassBpmNotifier
+import com.nitomash.bpmplayer.data.bpm.MassBpmCoordinator
+import com.nitomash.bpmplayer.ui.editor.MassBpmNavigation
 import com.nitomash.bpmplayer.data.player.PlaybackSession
 import com.nitomash.bpmplayer.data.sharing.LinkHandling
 import com.nitomash.bpmplayer.domain.sharing.CollectionShareLink
@@ -25,6 +28,9 @@ import com.nitomash.bpmplayer.ui.importlink.ImportNavigation
 import com.nitomash.bpmplayer.ui.theme.BpmPlayerTheme
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -59,8 +65,22 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var importNavigation: ImportNavigation
 
+    @Inject
+    lateinit var massBpmNavigation: MassBpmNavigation
+
+    @Inject
+    lateinit var massBpmCoordinator: MassBpmCoordinator
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        lifecycleScope.launch {
+            try {
+                massBpmCoordinator.recover()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+            }
+        }
         applyEdgeToEdge()
         handleIntent(intent)
         showLinkHandlingHint = !LinkHandling.isAllowed(this)
@@ -81,6 +101,7 @@ class MainActivity : ComponentActivity() {
             BpmPlayerTheme {
                 BpmPlayerApp(
                     importNavigation = importNavigation,
+                    massBpmNavigation = massBpmNavigation,
                     showLinkHandlingHint = showLinkHandlingHint,
                     startupHintDismissed = startupHintDismissed,
                     importHintDismissed = importHintDismissed,
@@ -131,6 +152,10 @@ class MainActivity : ComponentActivity() {
     private fun handleIntent(intent: Intent?) {
         if (intent == null) return
         when (intent.action) {
+            MassBpmNotifier.ACTION_OPEN -> {
+                intent.getStringExtra(MassBpmNotifier.EXTRA_SESSION)?.let(massBpmNavigation::open)
+                intent.action = null
+            }
             ImportActions.OPEN_IMPORT -> {
                 importNavigation.openImport(intent.getStringExtra(ImportActions.EXTRA_JOB_ID))
             }

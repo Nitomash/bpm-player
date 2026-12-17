@@ -1,6 +1,12 @@
 package com.nitomash.bpmplayer.ui.editor
 
 import androidx.activity.compose.BackHandler
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -35,9 +41,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.nitomash.bpmplayer.R
 import com.nitomash.bpmplayer.ui.common.LoadingPlaceholder
 import com.nitomash.bpmplayer.ui.common.TrackRow
@@ -57,17 +66,33 @@ fun MassBpmScreen(
     val isPlaying by viewModel.isPlaying.collectAsStateWithLifecycle()
     val autoDetectState by viewModel.autoDetectState.collectAsStateWithLifecycle()
     val hasChanges by viewModel.hasChanges.collectAsStateWithLifecycle()
+    val saveError by viewModel.saveError.collectAsStateWithLifecycle()
+    val conflicts by viewModel.conflicts.collectAsStateWithLifecycle()
+    val editing by viewModel.editing.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var notificationsDenied by remember { mutableStateOf(false) }
+    val notificationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        notificationsDenied = !granted
+        viewModel.startDetection()
+    }
     var showDiscardConfirm by remember { mutableStateOf(false) }
     val groups = remember(items) { items.groupBy { it.folderId } }
     val openTarget: (Long) -> Unit = remember(viewModel) { viewModel::openTarget }
 
-    val requestBack: () -> Unit = {
-        if (hasChanges) showDiscardConfirm = true else onDiscard()
-    }
+    val requestBack: () -> Unit = viewModel::requestBack
     BackHandler(onBack = requestBack)
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.setVisible(true) }
+    LifecycleEventEffect(Lifecycle.Event.ON_PAUSE) { viewModel.setVisible(false) }
 
     LaunchedEffect(Unit) {
         viewModel.saved.collect { onSaved() }
+    }
+    LaunchedEffect(Unit) {
+        viewModel.discarded.collect { onDiscard() }
+    }
+    LaunchedEffect(Unit) {
+        viewModel.confirmDiscard.collect { showDiscardConfirm = true }
     }
 
     Scaffold(
@@ -98,13 +123,17 @@ fun MassBpmScreen(
                             Text(stringResource(R.string.editor_cancel))
                         }
                     } else {
-                        TextButton(onClick = viewModel::startDetection) {
+                        TextButton(onClick = {
+                            if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                                notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else viewModel.startDetection()
+                        }, enabled = loaded && items.isNotEmpty()) {
                             Text(stringResource(R.string.mass_detect))
                         }
                     }
                     IconButton(
                         onClick = viewModel::saveAll,
-                        enabled = hasChanges,
+                        enabled = hasChanges && !detecting && !editing,
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Check,
@@ -187,7 +216,7 @@ fun MassBpmScreen(
             onSave = { bpm, source -> viewModel.saveFromEditor(bpm, source) },
             onAutoDetect = viewModel::autoDetectSingle,
             onCancelAutoDetect = viewModel::cancelSingleDetect,
-            onDismiss = viewModel::dismissEditor,
+            onDismiss = { if (!editing) viewModel.dismissEditor() },
         )
     }
 
@@ -200,7 +229,6 @@ fun MassBpmScreen(
                 TextButton(onClick = {
                     showDiscardConfirm = false
                     viewModel.discard()
-                    onDiscard()
                 }) {
                     Text(stringResource(R.string.mass_discard_confirm))
                 }
@@ -210,6 +238,34 @@ fun MassBpmScreen(
                     Text(stringResource(R.string.mass_discard_stay))
                 }
             },
+        )
+    }
+
+    if (saveError != null) {
+        AlertDialog(
+            onDismissRequest = viewModel::clearSaveError,
+            title = { Text(stringResource(R.string.mass_save_error_title)) },
+            text = {
+                Text(if (saveError == "conflict") stringResource(R.string.mass_conflict_detail, conflicts.joinToString(", ")) else stringResource(R.string.mass_save_error))
+            },
+            confirmButton = {
+                if (saveError == "conflict") {
+                    TextButton(onClick = viewModel::resolveConflicts) { Text(stringResource(R.string.mass_resolve_conflict)) }
+                } else {
+                    TextButton(onClick = viewModel::clearSaveError) { Text(stringResource(R.string.mass_discard_stay)) }
+                }
+            },
+            dismissButton = {
+                if (saveError == "conflict") TextButton(onClick = viewModel::clearSaveError) { Text(stringResource(R.string.mass_discard_stay)) }
+            },
+        )
+    }
+    if (notificationsDenied) {
+        AlertDialog(
+            onDismissRequest = { notificationsDenied = false },
+            title = { Text(stringResource(R.string.mass_notification_title)) },
+            text = { Text(stringResource(R.string.mass_notification_denied)) },
+            confirmButton = { TextButton(onClick = { notificationsDenied = false }) { Text(stringResource(R.string.mass_discard_stay)) } },
         )
     }
 }

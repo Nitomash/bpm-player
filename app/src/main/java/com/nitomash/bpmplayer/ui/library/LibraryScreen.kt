@@ -142,6 +142,10 @@ fun LibraryScreen(
     var moreMenuOpen by remember { mutableStateOf(false) }
     var addMenuOpen by remember { mutableStateOf(false) }
     var showMassSetup by remember { mutableStateOf(false) }
+    var showExistingMassBpm by remember { mutableStateOf(false) }
+    var existingMassBpmId by remember { mutableStateOf<String?>(null) }
+    var pendingMassBpmAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var checkingMassBpm by remember { mutableStateOf(false) }
     var massSetupInitialFolderIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var importTargetFolder by remember { mutableStateOf<FolderEntity?>(null) }
     var exportTargetFolder by remember { mutableStateOf<FolderEntity?>(null) }
@@ -154,6 +158,29 @@ fun LibraryScreen(
     var removeSelectedDialog by remember { mutableStateOf(false) }
     var playlistName by remember { mutableStateOf("") }
     var offlineCopyToRemove by remember { mutableStateOf<TrackEntity?>(null) }
+
+    fun requestMassBpm(action: () -> Unit) {
+        if (checkingMassBpm) return
+        checkingMassBpm = true
+        shareErrorScope.launch {
+            try {
+                val existingId = viewModel.existingMassBpm()
+                if (existingId == null) {
+                    action()
+                } else {
+                    existingMassBpmId = existingId
+                    pendingMassBpmAction = action
+                    showExistingMassBpm = true
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                snackbarHostState.showSnackbar(context.getString(R.string.mass_reset_error))
+            } finally {
+                checkingMassBpm = false
+            }
+        }
+    }
 
     LaunchedEffect(Unit) {
         viewModel.error.collect { detail ->
@@ -316,9 +343,11 @@ fun LibraryScreen(
                             text = { Text(stringResource(R.string.library_mass_bpm)) },
                             onClick = {
                                 moreMenuOpen = false
-                                viewModel.markMassBpmSetupOpened()
-                                massSetupInitialFolderIds = emptySet()
-                                showMassSetup = true
+                                requestMassBpm {
+                                    viewModel.markMassBpmSetupOpened()
+                                    massSetupInitialFolderIds = emptySet()
+                                    showMassSetup = true
+                                }
                             },
                         )
                         DropdownMenuItem(
@@ -471,9 +500,11 @@ fun LibraryScreen(
                                             onUpdateNetwork = { onOpenImportUpdate(folder.id) },
                                             onShare = { shareFolder(folder) },
                                             onDetectBpm = {
-                                                viewModel.markMassBpmSetupOpened()
-                                                massSetupInitialFolderIds = setOf(folder.id)
-                                                showMassSetup = true
+                                                requestMassBpm {
+                                                    viewModel.markMassBpmSetupOpened()
+                                                    massSetupInitialFolderIds = setOf(folder.id)
+                                                    showMassSetup = true
+                                                }
                                             },
                                         )
                                     }
@@ -759,7 +790,7 @@ fun LibraryScreen(
                             }
                             val folderIds = args.folderIds
                             bpmPromptArgs = null
-                            onOpenMassBpm(MassBpmScope.UNDEFINED_ONLY, folderIds)
+                            requestMassBpm { onOpenMassBpm(MassBpmScope.UNDEFINED_ONLY, folderIds) }
                         }) {
                             Text(stringResource(R.string.library_bpm_prompt_action))
                         }
@@ -767,6 +798,39 @@ fun LibraryScreen(
                 }
             }
         }
+    }
+    if (showExistingMassBpm) {
+        AlertDialog(
+            onDismissRequest = { showExistingMassBpm = false },
+            title = { Text(stringResource(R.string.mass_existing_title)) },
+            text = { Text(stringResource(R.string.mass_existing_message)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showExistingMassBpm = false
+                    onOpenMassBpm(MassBpmScope.ALL, emptySet())
+                }) { Text(stringResource(R.string.mass_existing_view)) }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    val id = existingMassBpmId ?: return@TextButton
+                    val action = pendingMassBpmAction
+                    showExistingMassBpm = false
+                    checkingMassBpm = true
+                    shareErrorScope.launch {
+                        try {
+                            viewModel.resetMassBpm(id)
+                            action?.invoke()
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            snackbarHostState.showSnackbar(context.getString(R.string.mass_reset_error))
+                        } finally {
+                            checkingMassBpm = false
+                        }
+                    }
+                }) { Text(stringResource(R.string.mass_existing_reset)) }
+            },
+        )
     }
 }
 

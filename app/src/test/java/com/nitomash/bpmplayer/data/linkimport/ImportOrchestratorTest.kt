@@ -234,6 +234,8 @@ class ImportOrchestratorTest {
         override suspend fun updateDurationIfUnknown(trackId: Long, durationMs: Long) = Unit
         override suspend fun updateBpmBatch(updates: Map<Long, Double>, source: BpmSource): Set<Long> =
             error("not used")
+        override suspend fun updateBpmBatches(updates: Map<BpmSource, Map<Long, Double>>): Set<Long> =
+            error("not used")
         override suspend fun buildSidecarRecords(folderId: Long): List<SidecarTrackRecord> = error("not used")
         override suspend fun applySidecarRecords(folderId: Long, records: List<SidecarTrackRecord>) =
             error("not used")

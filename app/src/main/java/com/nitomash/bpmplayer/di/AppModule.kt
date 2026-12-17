@@ -70,6 +70,7 @@ object AppModule {
                 BpmDatabase.MIGRATION_22_23,
                 BpmDatabase.MIGRATION_23_24,
                 BpmDatabase.MIGRATION_24_25,
+                BpmDatabase.MIGRATION_25_26,
             )
             .build()
 

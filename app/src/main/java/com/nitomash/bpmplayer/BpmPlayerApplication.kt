@@ -5,6 +5,7 @@ import android.content.ComponentCallbacks2
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import com.nitomash.bpmplayer.data.player.PlaybackSession
+import com.nitomash.bpmplayer.data.music.SidecarSyncManager
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
 
@@ -15,6 +16,9 @@ class BpmPlayerApplication : Application(), Configuration.Provider {
 
     @Inject
     lateinit var workerFactory: HiltWorkerFactory
+
+    @Inject
+    lateinit var sidecarSyncManager: SidecarSyncManager
 
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
