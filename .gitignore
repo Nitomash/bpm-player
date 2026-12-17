@@ -10,6 +10,8 @@ captures/
 .kotlin/
 AGENTS.md
 .plans
+docs/
+design/
 
 # ключ подписи и пароли от него
 keystore.properties

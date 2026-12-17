@@ -6,6 +6,7 @@ import android.content.Intent
 import android.media.MediaMetadataRetriever
 import android.os.SystemClock
 import android.util.Log
+import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackParameters
@@ -23,6 +24,7 @@ import com.nitomash.bpmplayer.data.music.TrackContentResolver
 import com.nitomash.bpmplayer.data.settings.SettingsRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -239,6 +241,7 @@ class PlaybackSession @Inject constructor(
         override fun onPlayerError(error: PlaybackException) {
             cancelGap()
             cancelStartDelay()
+            showPlaybackError()
         }
     }
 
@@ -410,7 +413,7 @@ class PlaybackSession @Inject constructor(
         if (request != playbackOperation) return
         _playbackSourceState.value = PlaybackSourceState.RESOLVING
         resourceResolveJob = scope.launch {
-            when (val resource = withContext(Dispatchers.IO) { trackContentResolver.resolvePlayback(track.trackId) }) {
+            when (val resource = resolvePlayback(track.trackId)) {
                 is PlaybackResource.Uri -> {
                     if (
                         request != playbackOperation ||
@@ -434,7 +437,9 @@ class PlaybackSession @Inject constructor(
                 PlaybackResource.Missing -> {
                     _playbackSourceState.value = PlaybackSourceState.UNAVAILABLE
                     Log.w(TAG, "preview source missing: ${track.trackId}")
+                    showPlaybackError()
                 }
+                null -> Unit
             }
         }
     }
@@ -908,7 +913,7 @@ class PlaybackSession @Inject constructor(
         currentRemoteUri = null
         _playbackSourceState.value = PlaybackSourceState.RESOLVING
         resourceResolveJob = scope.launch {
-            when (val resource = withContext(Dispatchers.IO) { trackContentResolver.resolvePlayback(track.trackId) }) {
+            when (val resource = resolvePlayback(track.trackId)) {
                 is PlaybackResource.Uri -> {
                     if (
                         request != playbackOperation ||
@@ -931,7 +936,9 @@ class PlaybackSession @Inject constructor(
                 PlaybackResource.Missing -> {
                     _playbackSourceState.value = PlaybackSourceState.UNAVAILABLE
                     Log.w(TAG, "playback source missing: ${track.trackId}")
+                    showPlaybackError()
                 }
+                null -> Unit
             }
         }
     }
@@ -1074,9 +1081,7 @@ class PlaybackSession @Inject constructor(
         }
         val nextTrack = queue.order.getOrNull(nextIndex) ?: return
         prefetchJob = scope.launch {
-            when (val resource = withContext(Dispatchers.IO) {
-                trackContentResolver.resolvePlayback(nextTrack.trackId)
-            }) {
+            when (val resource = resolvePlayback(nextTrack.trackId, notifyError = false)) {
                 is PlaybackResource.Uri -> {
                     if (request != playbackOperation) {
                         return@launch
@@ -1105,8 +1110,25 @@ class PlaybackSession @Inject constructor(
                 }
 
                 PlaybackResource.Missing -> Unit
+                null -> Unit
             }
         }
+    }
+
+    private suspend fun resolvePlayback(trackId: Long, notifyError: Boolean = true): PlaybackResource? = try {
+        withContext(Dispatchers.IO) { trackContentResolver.resolvePlayback(trackId) }
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        Log.w(TAG, "playback source resolution failed", error)
+        if (notifyError) showPlaybackError()
+        null
+    }
+
+    private fun showPlaybackError() {
+        _playbackSourceState.value = PlaybackSourceState.UNAVAILABLE
+        _isPlaying.value = false
+        Toast.makeText(context, R.string.playback_error, Toast.LENGTH_LONG).show()
     }
 
     private suspend fun prepareCachedDuration(trackId: Long, request: Long) {

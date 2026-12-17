@@ -336,4 +336,5 @@
     <string name="import_notification_title">Импорт музыки</string>
     <string name="import_notification_preparing">Подготовка…</string>
     <string name="sidecar_sync_failed">Не удалось сохранить метаданные. Приложение повторит попытку.</string>
+    <string name="playback_error">Не удалось воспроизвести трек. Проверьте подключение к интернету и доступность файла.</string>
 </resources>
