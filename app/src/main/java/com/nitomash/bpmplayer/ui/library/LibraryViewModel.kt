@@ -159,7 +159,8 @@ class LibraryViewModel @Inject constructor(
         settingsRepository.observe(),
     ) { summaries, settings ->
         PlaylistListSorter.sort(summaries, settings.playlistListSort)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    }.flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private val _menuTrackId = MutableStateFlow<Long?>(null)
     val menuTrackId: StateFlow<Long?> = _menuTrackId.asStateFlow()

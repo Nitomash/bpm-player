@@ -7,6 +7,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -26,6 +27,7 @@ private const val LIST_ROUTE = "playlists_list"
 
 @Composable
 fun PlaylistsTab(
+    onLeaveHandlerChanged: ((() -> Unit)?) -> Unit,
     pendingPlaylistId: Long?,
     pendingGeneratedPlaylist: Boolean,
     onPendingPlaylistConsumed: () -> Unit,
@@ -38,6 +40,14 @@ fun PlaylistsTab(
     val isAtList = backStackEntry?.destination?.route == LIST_ROUTE
     val nestedOffsetPx = rememberNestedOffsetPx()
     var openedFromPlayer by rememberSaveable { mutableStateOf(false) }
+
+    DisposableEffect(navController) {
+        onLeaveHandlerChanged {
+            navController.popBackStack(LIST_ROUTE, inclusive = false)
+            openedFromPlayer = false
+        }
+        onDispose { onLeaveHandlerChanged(null) }
+    }
 
     fun popNested() {
         val entry = navController.currentBackStackEntry ?: return

@@ -23,6 +23,7 @@ import com.nitomash.bpmplayer.data.testing.TesterProgress
 import com.nitomash.bpmplayer.ui.library.AutoDetectUiState
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
@@ -33,7 +34,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.sample
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 data class BatchTrack(
@@ -48,6 +54,13 @@ data class BatchTrack(
 )
 
 private data class PendingBpm(val bpm: Double, val source: BpmSource)
+
+private data class BatchUpdate(
+    val itemIds: Set<Long>,
+    val pending: Map<Long, PendingBpm>,
+    val failedIds: Set<Long>,
+    val detectingIds: Set<Long>,
+)
 
 @HiltViewModel
 @OptIn(FlowPreview::class)
@@ -77,6 +90,9 @@ class MassBpmViewModel @Inject constructor(
 
     private val _items = MutableStateFlow<List<BatchTrack>>(emptyList())
     val items: StateFlow<List<BatchTrack>> = _items.asStateFlow()
+    val groups = items.map { it.groupBy { item -> item.folderId } }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     private val _loaded = MutableStateFlow(false)
     val loaded: StateFlow<Boolean> = _loaded.asStateFlow()
@@ -129,35 +145,48 @@ class MassBpmViewModel @Inject constructor(
                 val rootName = appLibraryRootRepository.getRoot()?.displayName
                 folderNames.putAll(folders.associate { it.id to collectionDisplayPath(rootName, it.storagePath) })
                 val ids = database.massBpmDao().items(session.id).map { it.trackId }.toSet()
-                val visible = folders.flatMap { folder ->
-                    repository.getByFolder(folder.id).filter { it.id in ids }.sortedBy { it.title.trim().lowercase() }
-                }.associateBy { it.id }
-                val tracks = database.trackDao().getByIds(ids.toList())
-                    .map { visible[it.id] ?: it }
-                    .sortedWith(compareBy<TrackEntity> { it.folderId }.thenBy { it.title.trim().lowercase() })
+                val folderTracks = folders.flatMap { folder -> repository.getByFolder(folder.id) }
+                val sessionTracks = database.trackDao().getByIds(ids.toList())
+                val tracks = withContext(Dispatchers.Default) {
+                    val visible = folderTracks.filter { it.id in ids }.associateBy { it.id }
+                    sessionTracks.map { visible[it.id] ?: it }
+                        .sortedWith(compareBy<TrackEntity> { it.folderId }.thenBy { it.title.trim().lowercase() })
+                }
                 trackById.putAll(tracks.associateBy { it.id })
                 baseItems += tracks.map { track ->
                     BatchTrack(track.id, track.folderId, folderNames[track.folderId].orEmpty(), track.title,
                         track.accessUri, track.bpm, track.bpmSource, BatchTrackStatus.IDLE)
                 }
+                publish()
                 viewModelScope.launch {
                     combine(database.massBpmDao().observeSession(), database.massBpmDao().observeItems(session.id)) { current, items -> current to items }
                         .sample(250)
                         .collect { (current, items) ->
-                            _detecting.value = current?.state == "running" || current?.state == "cancelling"
+                            val detecting = current?.state == "running" || current?.state == "cancelling"
+                            val update = withContext(Dispatchers.Default) {
+                                val ids = HashSet<Long>(items.size)
+                                val pending = HashMap<Long, PendingBpm>()
+                                val failed = HashSet<Long>()
+                                val active = HashSet<Long>()
+                                items.forEach { item ->
+                                    ids += item.trackId
+                                    if (item.bpm != null && item.source != null) pending[item.trackId] = PendingBpm(item.bpm, item.source)
+                                    if (item.state == "failed" && !item.edited) failed += item.trackId
+                                    if (item.state == "detecting" && detecting) active += item.trackId
+                                }
+                                BatchUpdate(ids, pending, failed, active)
+                            }
+                            _detecting.value = detecting
                             if (current != null) {
-                                val itemIds = items.mapTo(hashSetOf()) { it.trackId }
-                                baseItems.removeAll { it.trackId !in itemIds }
-                                trackById.keys.retainAll(itemIds)
+                                baseItems.removeAll { it.trackId !in update.itemIds }
+                                trackById.keys.retainAll(update.itemIds)
                             }
                             pending.clear()
+                            pending.putAll(update.pending)
                             failedIds.clear()
+                            failedIds.addAll(update.failedIds)
                             detectingIds.clear()
-                            items.forEach { item ->
-                                if (item.bpm != null && item.source != null) pending[item.trackId] = PendingBpm(item.bpm, item.source)
-                                if (item.state == "failed" && !item.edited) failedIds += item.trackId
-                                if (item.state == "detecting" && _detecting.value) detectingIds += item.trackId
-                            }
+                            detectingIds.addAll(update.detectingIds)
                             publish()
                         }
                 }
@@ -171,7 +200,6 @@ class MassBpmViewModel @Inject constructor(
                         _saveError.value = "error"
                     }
                 }
-                publish()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -385,28 +413,22 @@ class MassBpmViewModel @Inject constructor(
         _selectedTarget.value = null
     }
 
-    private fun publish() {
+    private suspend fun publish() {
         _hasChanges.value = pending.isNotEmpty()
         val current = _items.value
-        val pendingIds = pending.keys
-        val rebuilt = ArrayList<BatchTrack>(baseItems.size)
-        var changed = current.size != baseItems.size
-        baseItems.forEachIndexed { index, baseItem ->
-            val p = pending[baseItem.trackId]
-            val next = baseItem.copy(
-                status = resolveBatchStatus(baseItem.trackId, detectingIds, failedIds, pendingIds),
-                bpm = p?.bpm ?: baseItem.bpm,
-                bpmSource = p?.source ?: baseItem.bpmSource,
-            )
-            val previous = current.getOrNull(index)
-            if (previous == next) {
-                rebuilt += previous
-            } else {
-                changed = true
-                rebuilt += next
+        val rebuilt = withContext(Dispatchers.Default) {
+            val result = baseItems.mapIndexed { index, baseItem ->
+                val p = pending[baseItem.trackId]
+                val next = baseItem.copy(
+                    status = resolveBatchStatus(baseItem.trackId, detectingIds, failedIds, pending.keys),
+                    bpm = p?.bpm ?: baseItem.bpm,
+                    bpmSource = p?.source ?: baseItem.bpmSource,
+                )
+                current.getOrNull(index)?.takeIf { it == next } ?: next
             }
+            result.takeUnless { it == current }
         }
-        if (changed) _items.value = rebuilt
+        if (rebuilt != null) _items.value = rebuilt
     }
 
     override fun onCleared() {

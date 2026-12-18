@@ -1,6 +1,7 @@
 package com.nitomash.bpmplayer.ui.common
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.nitomash.bpmplayer.R
@@ -19,7 +20,7 @@ fun PlaylistMultiSelector(
         label = stringResource(R.string.playlist_playlists_label),
         allLabel = stringResource(R.string.playlist_folders_all),
         emptyLabel = stringResource(R.string.playlist_playlists_empty),
-        options = playlists.map { MultiSelectOption(it.id, it.name) },
+        options = remember(playlists) { playlists.map { MultiSelectOption(it.id, it.name) } },
         allSelected = allSelected,
         selectedIds = selectedIds,
         onAllSelected = onAllSelected,

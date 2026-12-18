@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -84,6 +85,7 @@ fun BpmPlayerApp(
     val navController = rememberNavController()
     val playerViewModel: PlayerViewModel = hiltViewModel()
     val betaIntroViewModel: BetaIntroViewModel = hiltViewModel()
+    var leavePlaylists by remember { mutableStateOf<(() -> Unit)?>(null) }
     var pendingPlaylistId by rememberSaveable { mutableStateOf<Long?>(null) }
     var pendingGeneratedPlaylist by rememberSaveable { mutableStateOf(false) }
     var handledImportRequestId by rememberSaveable { mutableStateOf(0L) }
@@ -136,9 +138,13 @@ fun BpmPlayerApp(
 
     val selectTopLevel: (TopLevelDestination) -> Unit = { destination ->
         markDestination(destination)
+        val currentRoute = navController.currentDestination?.route
+        if (currentRoute == TopLevelDestination.PLAYLISTS.route && destination != TopLevelDestination.PLAYLISTS) {
+            leavePlaylists?.invoke()
+        }
         navController.navigate(destination.route) {
             popUpTo(navController.graph.findStartDestination().id) {
-                saveState = false
+                saveState = TopLevelDestination.entries.any { it.route == currentRoute }
             }
             launchSingleTop = true
             restoreState = true
@@ -210,6 +216,7 @@ fun BpmPlayerApp(
                     miniPlayer = { MiniPlayer(playerViewModel) },
                 ) {
                     PlaylistsTab(
+                        onLeaveHandlerChanged = { leavePlaylists = it },
                         pendingPlaylistId = pendingPlaylistId,
                         pendingGeneratedPlaylist = pendingGeneratedPlaylist,
                         onPendingPlaylistConsumed = {

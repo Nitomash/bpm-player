@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nitomash.bpmplayer.R
+import com.nitomash.bpmplayer.ui.common.LoadingPlaceholder
 import com.nitomash.bpmplayer.ui.common.TrackList
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -37,7 +38,8 @@ fun GeneratedPlaylistScreen(
     onSaved: (Long) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    val playlist by viewModel.playlist.collectAsStateWithLifecycle()
+    val content by viewModel.content.collectAsStateWithLifecycle()
+    val playlist = content?.playlist
     val saving by viewModel.saving.collectAsStateWithLifecycle()
     val currentTrackId by viewModel.currentTrackId.collectAsStateWithLifecycle()
     val currentPlaylistId by viewModel.currentPlaylistId.collectAsStateWithLifecycle()
@@ -84,7 +86,9 @@ fun GeneratedPlaylistScreen(
             )
         },
     ) { innerPadding ->
-        TrackList(
+        if (content == null) {
+            LoadingPlaceholder(modifier = Modifier.padding(innerPadding).fillMaxSize())
+        } else TrackList(
             tracks = tracks,
             modifier = Modifier
                 .padding(innerPadding)
@@ -98,7 +102,7 @@ fun GeneratedPlaylistScreen(
             emptyText = stringResource(R.string.playlist_empty),
             currentTrackId = if (!isPreview && currentPlaylistId == playlistId) currentTrackId else null,
             onToggleSelected = {},
-            onTrackClick = { track -> viewModel.playFrom(tracks.indexOf(track)) },
+            onTrackClick = { track -> content?.trackIndices?.get(track.id)?.let(viewModel::playFrom) },
         )
     }
 }

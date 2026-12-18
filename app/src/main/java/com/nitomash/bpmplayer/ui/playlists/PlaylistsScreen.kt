@@ -47,6 +47,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TriStateCheckbox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -74,6 +75,7 @@ import com.nitomash.bpmplayer.data.playlist.export.BundleExportError
 import com.nitomash.bpmplayer.data.playlist.export.BundleExportResult
 import com.nitomash.bpmplayer.data.playlist.xspf.XspfImportError
 import com.nitomash.bpmplayer.ui.common.ConfirmDialog
+import com.nitomash.bpmplayer.ui.common.LoadingPlaceholder
 import com.nitomash.bpmplayer.ui.common.ReorderHandle
 import com.nitomash.bpmplayer.ui.common.ReorderRowShape
 import com.nitomash.bpmplayer.ui.common.ReorderableList
@@ -89,13 +91,21 @@ fun PlaylistsScreen(
     onPlaylistStarted: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    val playlists by viewModel.playlists.collectAsStateWithLifecycle()
+    val playlistContent by viewModel.playlists.collectAsStateWithLifecycle()
+    val playlists = playlistContent.orEmpty()
     val listSort by viewModel.listSort.collectAsStateWithLifecycle()
     val reorderIds by viewModel.reorderIds.collectAsStateWithLifecycle()
     val reorderSession by viewModel.reorderSession.collectAsStateWithLifecycle()
     val isSelectionMode by viewModel.isSelectionMode.collectAsStateWithLifecycle()
     val selectedIds by viewModel.selectedIds.collectAsStateWithLifecycle()
     val exporting by viewModel.exporting.collectAsStateWithLifecycle()
+
+    DisposableEffect(viewModel) {
+        onDispose {
+            viewModel.exitReorder()
+            viewModel.exitSelectionMode()
+        }
+    }
 
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
@@ -356,6 +366,9 @@ fun PlaylistsScreen(
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { innerPadding ->
         when {
+            playlistContent == null -> LoadingPlaceholder(
+                modifier = Modifier.fillMaxSize().padding(innerPadding),
+            )
             playlists.isEmpty() -> {
                 Text(
                     text = stringResource(R.string.playlist_empty_list),

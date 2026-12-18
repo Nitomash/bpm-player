@@ -87,7 +87,7 @@ class GeneratorViewModel @Inject constructor(
     init {
         viewModelScope.launch { _libraryRootName.value = appLibraryRootRepository.getRoot()?.displayName }
         viewModelScope.launch {
-            generatedPlaylistStore.current.collect { current ->
+            generatedPlaylistStore.result.collect { current ->
                 if (current != null) {
                     _result.value = current.tracks
                     _generated.value = true
@@ -176,12 +176,14 @@ class GeneratorViewModel @Inject constructor(
             _result.value = selectedTracks
             if (selectedTracks.isNotEmpty()) {
                 testerProgress.mark(TesterBeacon.GENERATOR_GENERATED)
-                generatedPlaylistStore.put(
+                generatedPlaylistStore.putResult(
                     GeneratedPlaylist(
                         name = renderPlaylistName(spec, order),
                         tracks = selectedTracks,
                     ),
                 )
+            } else {
+                generatedPlaylistStore.putResult(null)
             }
             _generated.value = true
             _generating.value = false
@@ -193,12 +195,12 @@ class GeneratorViewModel @Inject constructor(
         _savingToPlaylist.value = true
         viewModelScope.launch {
             try {
-                val generated = generatedPlaylistStore.current.value ?: return@launch
+                val generated = generatedPlaylistStore.result.value ?: return@launch
                 if (generated.tracks.isEmpty()) return@launch
                 val playlistId = playlistRepository.create(generated.name)
                 playlistRepository.addTracks(playlistId, generated.tracks.map { it.id })
-                generatedPlaylistStore.markSaved(playlistId)
-                if (playbackSession.isGeneratedQueue.value) {
+                val isCurrent = generatedPlaylistStore.markSaved(generated, playlistId)
+                if (isCurrent && playbackSession.isGeneratedQueue.value) {
                     playbackSession.setCurrentPlaylistId(playlistId, generated.name)
                 }
                 testerProgress.mark(TesterBeacon.GENERATOR_SAVED_TO_PLAYLIST)
@@ -212,15 +214,16 @@ class GeneratorViewModel @Inject constructor(
     fun openPlayer() {
         val queue = _result.value.map { it.toPlayerTrack() }
         if (queue.isEmpty()) return
-        val generated = generatedPlaylistStore.current.value
-        val savedPlaylistId = generated?.savedPlaylistId
+        val generated = generatedPlaylistStore.result.value ?: return
+        generatedPlaylistStore.put(generated)
+        val savedPlaylistId = generated.savedPlaylistId
         playbackSession.openQueue(
             queue,
             playlistId = savedPlaylistId,
             startIndex = 0,
             generated = savedPlaylistId == null,
             randomStart = true,
-            playlistName = generated?.name,
+            playlistName = generated.name,
         )
         viewModelScope.launch { testerProgress.mark(TesterBeacon.GENERATOR_RESULT_OPEN_PLAYER) }
     }
@@ -228,14 +231,15 @@ class GeneratorViewModel @Inject constructor(
     fun playFrom(index: Int) {
         val queue = _result.value.map { it.toPlayerTrack() }
         if (queue.isEmpty()) return
-        val generated = generatedPlaylistStore.current.value
-        val savedPlaylistId = generated?.savedPlaylistId
+        val generated = generatedPlaylistStore.result.value ?: return
+        generatedPlaylistStore.put(generated)
+        val savedPlaylistId = generated.savedPlaylistId
         playbackSession.openQueue(
             queue,
             playlistId = savedPlaylistId,
             startIndex = index,
             generated = savedPlaylistId == null,
-            playlistName = generated?.name,
+            playlistName = generated.name,
         )
         viewModelScope.launch { testerProgress.mark(TesterBeacon.GENERATOR_RESULT_PLAY_FROM_TRACK) }
     }

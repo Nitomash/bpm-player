@@ -10,14 +10,24 @@ import com.nitomash.bpmplayer.data.player.toPlayerTrack
 import com.nitomash.bpmplayer.data.playlist.PlaylistRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+
+data class GeneratedPlaylistContent(
+    val playlist: GeneratedPlaylist?,
+    val trackIndices: Map<Long, Int>,
+)
 
 @HiltViewModel
 class GeneratedPlaylistViewModel @Inject constructor(
@@ -26,7 +36,20 @@ class GeneratedPlaylistViewModel @Inject constructor(
     private val playlistRepository: PlaylistRepository,
     @ApplicationContext private val context: android.content.Context,
 ) : ViewModel() {
-    val playlist: StateFlow<GeneratedPlaylist?> = store.current
+    val content: StateFlow<GeneratedPlaylistContent?> = combine(
+        store.current,
+        playbackSession.isRestoring,
+    ) { playlist, restoring ->
+        if (playlist == null && restoring) {
+            null
+        } else {
+            GeneratedPlaylistContent(
+                playlist = playlist,
+                trackIndices = playlist?.tracks?.mapIndexed { index, track -> track.id to index }?.toMap().orEmpty(),
+            )
+        }
+    }.flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val currentTrackId = playbackSession.currentTrackId
     val currentPlaylistId = playbackSession.currentPlaylistId
     val isPreview = playbackSession.isPreview
@@ -59,8 +82,9 @@ class GeneratedPlaylistViewModel @Inject constructor(
                 val name = playlist.name.ifBlank { context.getString(R.string.generated_playlist_default_name) }
                 val id = playlistRepository.create(name)
                 playlistRepository.addTracks(id, playlist.tracks.map { it.id })
-                store.markSaved(id)
-                playbackSession.setCurrentPlaylistId(id, playlist.name)
+                if (store.markSaved(playlist, id) && playbackSession.isGeneratedQueue.value) {
+                    playbackSession.setCurrentPlaylistId(id, playlist.name)
+                }
                 _savedEvents.emit(id)
             } finally {
                 _saving.value = false

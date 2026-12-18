@@ -28,6 +28,7 @@ import com.nitomash.bpmplayer.ui.common.SelectAll
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -38,6 +39,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
@@ -76,7 +78,7 @@ class PlaylistListViewModel @Inject constructor(
     private val _selectedIds = MutableStateFlow<Set<Long>>(emptySet())
     val selectedIds: StateFlow<Set<Long>> = _selectedIds.asStateFlow()
 
-    val playlists: StateFlow<List<PlaylistSummary>> = combine(
+    val playlists: StateFlow<List<PlaylistSummary>?> = combine(
         playlistRepository.observePlaylists(),
         listSort,
         _reorderIds,
@@ -86,7 +88,8 @@ class PlaylistListViewModel @Inject constructor(
         } else {
             ListReorder.applyDraft(summaries, draft) { it.id }
         }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    }.flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun create() {
         viewModelScope.launch {
@@ -108,7 +111,7 @@ class PlaylistListViewModel @Inject constructor(
         viewModelScope.launch {
             val tracks = playlistRepository.getTracksInDisplayOrder(playlistId)
             if (tracks.isEmpty()) return@launch
-            val playlistName = playlists.value.firstOrNull { it.id == playlistId }?.name
+            val playlistName = playlists.value?.firstOrNull { it.id == playlistId }?.name
             playbackSession.openQueue(
                 tracks.map { it.toPlayerTrack() },
                 playlistId,
@@ -131,8 +134,9 @@ class PlaylistListViewModel @Inject constructor(
     }
 
     fun enterReorder() {
-        if (playlists.value.size < 2) return
-        _reorderIds.value = playlists.value.map { it.id }
+        val current = playlists.value ?: return
+        if (current.size < 2) return
+        _reorderIds.value = current.map { it.id }
         _reorderSession.value += 1
         viewModelScope.launch { testerProgress.mark(TesterBeacon.PLAYLIST_LIST_REORDER_ENTERED) }
     }
@@ -192,7 +196,7 @@ class PlaylistListViewModel @Inject constructor(
     }
 
     fun toggleSelectAll() {
-        _selectedIds.value = SelectAll.toggled(playlists.value.map { it.id }, _selectedIds.value)
+        _selectedIds.value = SelectAll.toggled(playlists.value.orEmpty().map { it.id }, _selectedIds.value)
     }
 
     fun deleteSelected() {

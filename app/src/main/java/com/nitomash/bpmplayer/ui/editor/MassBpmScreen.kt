@@ -60,6 +60,7 @@ fun MassBpmScreen(
     modifier: Modifier = Modifier,
 ) {
     val items by viewModel.items.collectAsStateWithLifecycle()
+    val groups by viewModel.groups.collectAsStateWithLifecycle()
     val loaded by viewModel.loaded.collectAsStateWithLifecycle()
     val detecting by viewModel.detecting.collectAsStateWithLifecycle()
     val selectedTarget by viewModel.selectedTarget.collectAsStateWithLifecycle()
@@ -76,7 +77,6 @@ fun MassBpmScreen(
         viewModel.startDetection()
     }
     var showDiscardConfirm by remember { mutableStateOf(false) }
-    val groups = remember(items) { items.groupBy { it.folderId } }
     val openTarget: (Long) -> Unit = remember(viewModel) { viewModel::openTarget }
 
     val requestBack: () -> Unit = viewModel::requestBack
@@ -175,10 +175,10 @@ fun MassBpmScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 groups.forEach { (folderId, folderItems) ->
-                    item(key = "folder-$folderId") {
+                    item(key = "folder-$folderId", contentType = "folder") {
                         BatchFolderHeader(folderItems)
                     }
-                    items(folderItems, key = { it.trackId }) { item ->
+                    items(folderItems, key = { it.trackId }, contentType = { "track" }) { item ->
                         TrackRow(
                             title = item.title,
                             bpm = item.bpm,

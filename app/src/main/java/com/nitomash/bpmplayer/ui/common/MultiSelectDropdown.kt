@@ -12,6 +12,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -38,10 +39,12 @@ fun MultiSelectDropdown(
         onExpandedChange = { expanded = it },
         modifier = modifier.fillMaxWidth(),
     ) {
-        val value = if (allSelected || selectedIds.isEmpty()) {
-            allLabel
-        } else {
-            options.filter { it.id in selectedIds }.joinToString(", ") { it.label }
+        val value = remember(allSelected, selectedIds, options, allLabel) {
+            if (allSelected || selectedIds.isEmpty()) {
+                allLabel
+            } else {
+                options.filter { it.id in selectedIds }.joinToString(", ") { it.label }
+            }
         }
         CompactOutlinedTextField(
             value = value,

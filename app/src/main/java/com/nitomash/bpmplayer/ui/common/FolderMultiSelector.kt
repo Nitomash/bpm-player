@@ -1,6 +1,7 @@
 package com.nitomash.bpmplayer.ui.common
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.nitomash.bpmplayer.R
@@ -21,7 +22,9 @@ fun FolderMultiSelector(
         label = stringResource(R.string.playlist_folders_label),
         allLabel = stringResource(R.string.playlist_folders_all),
         emptyLabel = stringResource(R.string.playlist_folders_empty),
-        options = folders.map { MultiSelectOption(it.id, collectionDisplayPath(rootName, it.storagePath)) },
+        options = remember(folders, rootName) {
+            folders.map { MultiSelectOption(it.id, collectionDisplayPath(rootName, it.storagePath)) }
+        },
         allSelected = allSelected,
         selectedIds = selectedIds,
         onAllSelected = onAllSelected,
