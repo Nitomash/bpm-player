@@ -37,13 +37,15 @@ class MassBpmCoordinator @Inject constructor(
 ) {
     private val dao get() = database.massBpmDao()
 
-    suspend fun open(allTracks: Boolean, folderIds: Set<Long>, expectedId: String? = null): MassBpmSession? {
+    suspend fun open(allTracks: Boolean, folderIds: Set<Long>, expectedId: String? = null, trackIds: Set<Long>? = null): MassBpmSession? {
         if (expectedId != null) return dao.current()?.takeIf { it.id == expectedId }
         dao.current()?.let { return it }
-        val tracks = folderIds.flatMap { repository.getByFolder(it) }.filter { allTracks || it.bpm == null }
+        val tracks = if (trackIds != null) database.trackDao().getByIds(trackIds.toList()) else
+            folderIds.flatMap { repository.getByFolder(it) }.filter { allTracks || it.bpm == null }
+        val sessionFolderIds = if (trackIds != null) tracks.mapTo(linkedSetOf()) { it.folderId } else folderIds
         return database.withTransaction {
             dao.current() ?: run {
-                val session = MassBpmSession(UUID.randomUUID().toString(), allTracks, folderIds.joinToString(","), "idle")
+                val session = MassBpmSession(UUID.randomUUID().toString(), allTracks, sessionFolderIds.joinToString(","), "idle")
                 val raw = database.trackDao().getByIds(tracks.map(TrackEntity::id)).associateBy(TrackEntity::id)
                 dao.insertSession(session)
                 dao.insertItems(tracks.mapNotNull { track -> raw[track.id]?.let { MassBpmItem(session.id, it.id, it.bpm, it.bpmSource) } })

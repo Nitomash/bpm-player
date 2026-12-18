@@ -70,6 +70,11 @@ class MassBpmViewModel @Inject constructor(
         .split(',')
         .mapNotNullTo(linkedSetOf()) { it.toLongOrNull() }
 
+    private val trackIds: Set<Long>? = savedStateHandle.get<String>(ARG_TRACK_IDS)
+        ?.takeIf { it.isNotEmpty() }
+        ?.split(',')
+        ?.mapNotNullTo(linkedSetOf()) { it.toLongOrNull() }
+
     private val _items = MutableStateFlow<List<BatchTrack>>(emptyList())
     val items: StateFlow<List<BatchTrack>> = _items.asStateFlow()
 
@@ -117,7 +122,7 @@ class MassBpmViewModel @Inject constructor(
         viewModelScope.launch { testerProgress.mark(TesterBeacon.MASS_BPM_SCREEN_OPENED) }
         viewModelScope.launch {
             try {
-                val session = coordinator.open(allTracks, folderIds, expectedSession) ?: return@launch
+                val session = coordinator.open(allTracks, folderIds, expectedSession, trackIds) ?: return@launch
                 sessionId = session.id
                 val sessionFolders = session.folderIds.split(',').mapNotNull { it.toLongOrNull() }.toSet()
                 val folders = repository.getFolders().filter { it.id in sessionFolders }
@@ -411,8 +416,12 @@ class MassBpmViewModel @Inject constructor(
     companion object {
         const val ARG_ALL_TRACKS = "allTracks"
         const val ARG_FOLDER_IDS = "folderIds"
+        const val ARG_TRACK_IDS = "trackIds"
         const val ARG_SESSION_ID = "sessionId"
         const val ROUTE = "mass_bpm"
+
+        fun selectedRoute(trackIds: Set<Long>): String =
+            "$ROUTE?trackIds=${trackIds.joinToString(",")}"
 
         fun route(scope: MassBpmScope, folderIds: Set<Long>): String =
             "$ROUTE?allTracks=${scope == MassBpmScope.ALL}&folderIds=${folderIds.joinToString(",")}"

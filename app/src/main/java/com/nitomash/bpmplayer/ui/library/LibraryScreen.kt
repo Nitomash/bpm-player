@@ -106,6 +106,7 @@ fun LibraryScreen(
     viewModel: LibraryViewModel = hiltViewModel(),
     editorViewModel: BpmEditorViewModel = hiltViewModel(),
     onOpenMassBpm: (MassBpmScope, Set<Long>) -> Unit = { _, _ -> },
+    onOpenSelectedMassBpm: (Set<Long>) -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onOpenAbout: () -> Unit = {},
     onOpenImport: () -> Unit = {},
@@ -329,6 +330,7 @@ fun LibraryScreen(
                         onDismissRequest = { moreMenuOpen = false },
                     ) {
                         if (selectionMode) {
+                            DropdownMenuItem(text = { Text(stringResource(R.string.library_detect_bpm)) }, enabled = selectedIds.isNotEmpty(), onClick = { moreMenuOpen = false; val ids = selectedIds; requestMassBpm { onOpenSelectedMassBpm(ids) } })
                             DropdownMenuItem(text = { Text(stringResource(R.string.library_selection_play)) }, enabled = selectedIds.isNotEmpty(), onClick = { moreMenuOpen = false; viewModel.playSelected() })
                             DropdownMenuItem(text = { Text(stringResource(R.string.library_selection_save)) }, enabled = selectedIds.isNotEmpty(), onClick = { moreMenuOpen = false; playlistName = ""; saveSelectionDialog = true })
                             DropdownMenuItem(text = { Text(stringResource(R.string.player_add_to_playlist)) }, enabled = selectedIds.isNotEmpty(), onClick = { moreMenuOpen = false; selectionPlaylistPicker = true })

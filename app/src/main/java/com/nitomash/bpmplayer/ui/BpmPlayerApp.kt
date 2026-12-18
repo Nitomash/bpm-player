@@ -186,6 +186,9 @@ fun BpmPlayerApp(
                     miniPlayer = { MiniPlayer(playerViewModel) },
                 ) {
                     LibraryScreen(
+                        onOpenSelectedMassBpm = { ids ->
+                            if (entry.isForeground()) navController.navigate(MassBpmViewModel.selectedRoute(ids)) { launchSingleTop = true }
+                        },
                         onOpenMassBpm = { scope, folderIds ->
                             if (entry.isForeground()) navController.navigate(MassBpmViewModel.route(scope, folderIds)) { launchSingleTop = true }
                         },
@@ -257,13 +260,17 @@ fun BpmPlayerApp(
                 }
             }
             composable(
-                route = "${MassBpmViewModel.ROUTE}?allTracks={allTracks}&folderIds={folderIds}&sessionId={sessionId}",
+                route = "${MassBpmViewModel.ROUTE}?allTracks={allTracks}&folderIds={folderIds}&sessionId={sessionId}&trackIds={trackIds}",
                 arguments = listOf(
                     navArgument(MassBpmViewModel.ARG_ALL_TRACKS) {
                         type = NavType.BoolType
                         defaultValue = true
                     },
                     navArgument(MassBpmViewModel.ARG_FOLDER_IDS) {
+                        type = NavType.StringType
+                        defaultValue = ""
+                    },
+                    navArgument(MassBpmViewModel.ARG_TRACK_IDS) {
                         type = NavType.StringType
                         defaultValue = ""
                     },
