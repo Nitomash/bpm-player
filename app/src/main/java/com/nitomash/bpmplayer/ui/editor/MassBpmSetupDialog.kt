@@ -20,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.nitomash.bpmplayer.R
+import com.nitomash.bpmplayer.ui.common.tempoStringResource
 import com.nitomash.bpmplayer.data.db.entity.FolderEntity
 import com.nitomash.bpmplayer.ui.common.FolderMultiSelector
 
@@ -39,7 +40,7 @@ fun MassBpmSetupDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.mass_setup_title)) },
+        title = { Text(tempoStringResource(R.string.mass_setup_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text(

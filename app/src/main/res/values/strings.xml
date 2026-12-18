@@ -1,5 +1,37 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="settings_tempo_in_bars">Считать темп в тактах</string>
+    <string name="bars_unknown">Тактов: —</string>
+    <string name="bars_value">Тактов: %1$s</string>
+    <string name="bars_value_source">Тактов: %1$s (%2$s)</string>
+    <string name="bars_manual_label">Тактов вручную</string>
+    <string name="bars_tap_hint">Нажимайте один раз на каждый такт</string>
+    <string name="bars_detect">Определить такты</string>
+    <string name="bars_detect_hint_cd">Подсказка об автоопределении тактов</string>
+    <string name="bars_detect_hint">Автоопределитель может ошибаться в два раза. Из-за синкопированного, свингующего или слабо выраженного пульса темп также может быть определён неверно. Проверяйте слишком высокие или низкие значения</string>
+    <string name="bars_detect_running">Определяем такты…</string>
+    <string name="bars_detection">Определение тактов</string>
+    <string name="bars_mass_detection">Массовое определение тактов</string>
+    <string name="bars_notification_done">Автоопределение тактов завершено</string>
+    <string name="bars_notification_denied">Уведомления отключены. Результаты можно открыть через массовое определение тактов в аудиотеке.</string>
+    <string name="bars_existing_title">Есть несохранённые такты</string>
+    <string name="bars_conflict_detail">Изменились треки: %1$s. Обновить данные? При сохранении темп изменённых треков будет заменён, а удалённые треки исключены из результатов.</string>
+    <string name="bars_prompt_message">Найдены треки без определённого темпа (%1$d). Определить его сейчас?</string>
+    <string name="bars_sort">По тактам</string>
+    <string name="bars_sort_asc">По возрастанию тактов</string>
+    <string name="bars_sort_desc">По убыванию тактов</string>
+    <string name="bars_min">От тактов</string>
+    <string name="bars_max">До тактов</string>
+    <string name="bars_range_error">От 5 до 75</string>
+    <string name="bars_range_order_error">Минимальное число тактов должно быть меньше максимального</string>
+    <string name="bars_playlist_empty">Нет треков с подходящим темпом</string>
+    <string name="bars_edit">Редактировать такты</string>
+    <string name="bars_adjustment">Темп: %1$s тактов</string>
+    <string name="bars_import_added">Добавлены сведения о темпе</string>
+    <string name="bars_name_range_both">%1$s–%2$s тактов</string>
+    <string name="bars_name_range_min">от %1$s тактов</string>
+    <string name="bars_name_range_max">до %1$s тактов</string>
+    <string name="bars_name_range_any">Любой темп</string>
     <string name="import_busy">Загружается другая коллекция. Повторите попытку позднее</string>
     <string name="app_name">BPM Player</string>
     <string name="link_handling_hint_title">Открытие ссылок</string>

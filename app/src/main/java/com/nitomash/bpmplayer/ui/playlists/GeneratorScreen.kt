@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -67,10 +66,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nitomash.bpmplayer.R
 import com.nitomash.bpmplayer.data.db.entity.TrackEntity
 import com.nitomash.bpmplayer.domain.playlist.PlaylistOrder
+import com.nitomash.bpmplayer.domain.tempo.TempoUnit
 import com.nitomash.bpmplayer.ui.common.CompactOutlinedTextField
+import com.nitomash.bpmplayer.ui.common.LocalTempoUnit
+import com.nitomash.bpmplayer.ui.common.tempoStringResource
 import com.nitomash.bpmplayer.ui.common.FolderMultiSelector
 import com.nitomash.bpmplayer.ui.common.PlaylistMultiSelector
-import com.nitomash.bpmplayer.ui.editor.formatBpm
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -86,8 +87,13 @@ fun GeneratorScreen(
     val isRestoring by viewModel.isRestoring.collectAsStateWithLifecycle()
 
     val initialInputs = remember { GeneratorInputStore.get() }
-    var minText by remember { mutableStateOf(initialInputs.minText) }
-    var maxText by remember { mutableStateOf(initialInputs.maxText) }
+    val unit = LocalTempoUnit.current
+    var minInput by remember { mutableStateOf(initialInputs.minInput.inUnit(unit)) }
+    var maxInput by remember { mutableStateOf(initialInputs.maxInput.inUnit(unit)) }
+    LaunchedEffect(unit) {
+        minInput = minInput.inUnit(unit)
+        maxInput = maxInput.inUnit(unit)
+    }
     var countText by remember { mutableStateOf(initialInputs.countText) }
     var generationScope by remember { mutableStateOf(initialInputs.generationScope) }
     var allFolders by remember { mutableStateOf(initialInputs.allFolders) }
@@ -101,13 +107,13 @@ fun GeneratorScreen(
     val order by viewModel.generatorOrder.collectAsStateWithLifecycle()
 
     LaunchedEffect(
-        minText, maxText, countText, generationScope, allFolders,
+        minInput, maxInput, countText, generationScope, allFolders,
         selectedFolderIds, allPlaylists, selectedPlaylistIds,
     ) {
         GeneratorInputStore.update {
             it.copy(
-                minText = minText,
-                maxText = maxText,
+                minInput = minInput,
+                maxInput = maxInput,
                 countText = countText,
                 generationScope = generationScope,
                 allFolders = allFolders,
@@ -174,16 +180,16 @@ fun GeneratorScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         CompactOutlinedTextField(
-                            value = minText,
-                            onValueChange = { minText = it },
-                            label = stringResource(R.string.playlist_min_bpm),
+                            value = minInput.text,
+                            onValueChange = { minInput = minInput.edit(it, unit) },
+                            label = tempoStringResource(R.string.playlist_min_bpm),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             modifier = Modifier.weight(1f),
                         )
                         CompactOutlinedTextField(
-                            value = maxText,
-                            onValueChange = { maxText = it },
-                            label = stringResource(R.string.playlist_max_bpm),
+                            value = maxInput.text,
+                            onValueChange = { maxInput = maxInput.edit(it, unit) },
+                            label = tempoStringResource(R.string.playlist_max_bpm),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             modifier = Modifier.weight(1f),
                         )
@@ -327,8 +333,9 @@ fun GeneratorScreen(
                                 folderIds = selectedFolderIds,
                                 allPlaylists = allPlaylists,
                                 playlistIds = selectedPlaylistIds,
-                                minText = minText,
-                                maxText = maxText,
+                                minText = minInput.bpm?.toString() ?: "",
+                                maxText = maxInput.bpm?.toString() ?: "",
+                                unit = unit,
                                 countText = countText,
                                 order = order,
                             )
@@ -360,7 +367,7 @@ fun GeneratorScreen(
                     when {
                         generated && result.isEmpty() -> {
                             Text(
-                                text = stringResource(R.string.playlist_empty),
+                                text = tempoStringResource(R.string.playlist_empty),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -437,10 +444,13 @@ private fun ResultRow(
             modifier = Modifier.weight(1f),
         )
         Text(
-            text = track.bpm?.let(::formatBpm) ?: "—",
+            text = track.bpm?.let { bpm ->
+                val unit = LocalTempoUnit.current
+                if (unit == TempoUnit.BARS) tempoStringResource(R.string.bpm_value, unit.format(bpm)) else unit.format(bpm)
+            } ?: if (LocalTempoUnit.current == TempoUnit.BARS) tempoStringResource(R.string.bpm_unknown) else "—",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.width(56.dp),
+            modifier = Modifier.padding(start = 8.dp),
         )
     }
 }

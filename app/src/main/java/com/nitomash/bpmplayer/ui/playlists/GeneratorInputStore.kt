@@ -1,8 +1,11 @@
 package com.nitomash.bpmplayer.ui.playlists
 
+import com.nitomash.bpmplayer.domain.tempo.TempoInput
+import com.nitomash.bpmplayer.domain.tempo.TempoUnit
+
 data class GeneratorInputs(
-    val minText: String = "",
-    val maxText: String = "",
+    val minInput: TempoInput = TempoInput.fromBpm(null, TempoUnit.BPM),
+    val maxInput: TempoInput = TempoInput.fromBpm(null, TempoUnit.BPM),
     val countText: String = "",
     val generationScope: GenerationScope = GenerationScope.FOLDERS,
     val allFolders: Boolean = true,

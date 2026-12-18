@@ -14,6 +14,7 @@ import com.nitomash.bpmplayer.domain.playlist.PlaylistOrder
 object SettingsMapper {
 
     private val SCHEMA_VERSION_KEY = intPreferencesKey("schema_version")
+    private val TEMPO_IN_BARS_KEY = booleanPreferencesKey("tempo_in_bars")
     private val DETECTOR_MIN_BPM_KEY = doublePreferencesKey("detector_min_bpm")
     private val DETECTOR_MAX_BPM_KEY = doublePreferencesKey("detector_max_bpm")
     private val PLAYLIST_LIST_SORT_KEY = intPreferencesKey("playlist_list_sort")
@@ -38,6 +39,7 @@ object SettingsMapper {
         val range = normalizeRange(min, max)
         return defaults.copy(
             schemaVersion = prefs[SCHEMA_VERSION_KEY] ?: defaults.schemaVersion,
+            tempoInBars = prefs[TEMPO_IN_BARS_KEY] ?: defaults.tempoInBars,
             detectorMinBpm = range.first,
             detectorMaxBpm = range.second,
             playlistListSort = prefs[PLAYLIST_LIST_SORT_KEY]
@@ -78,6 +80,7 @@ object SettingsMapper {
     fun write(prefs: MutablePreferences, settings: AppSettings) {
         val range = normalizeRange(settings.detectorMinBpm, settings.detectorMaxBpm)
         prefs[SCHEMA_VERSION_KEY] = settings.schemaVersion
+        prefs[TEMPO_IN_BARS_KEY] = settings.tempoInBars
         prefs[DETECTOR_MIN_BPM_KEY] = range.first
         prefs[DETECTOR_MAX_BPM_KEY] = range.second
         prefs[PLAYLIST_LIST_SORT_KEY] = settings.playlistListSort.value

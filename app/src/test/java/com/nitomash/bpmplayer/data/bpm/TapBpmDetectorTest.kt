@@ -6,6 +6,14 @@ import org.junit.Test
 
 class TapBpmDetectorTest {
 
+    @Test
+    fun `bar taps retain fractional precision with longer series gap`() {
+        val detector = TapBpmDetector(seriesGapMs = 12000)
+        assertNull(detector.tapPrecise(0))
+        assertEquals(60000.0 / 7500.0, detector.tapPrecise(7500)!!, 0.000001)
+        assertEquals(2, detector.tapCount)
+    }
+
     private fun assertBpm(expected: Int, bpm: Int?, delta: Int = 0) {
         requireNotNull(bpm)
         if (delta == 0) {

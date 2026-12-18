@@ -25,6 +25,8 @@ import com.nitomash.bpmplayer.data.player.TempoAdjustment
 import com.nitomash.bpmplayer.data.player.TempoOffset
 import com.nitomash.bpmplayer.data.settings.AppSettings
 import com.nitomash.bpmplayer.ui.editor.formatBpm
+import com.nitomash.bpmplayer.ui.common.LocalTempoUnit
+import com.nitomash.bpmplayer.ui.common.tempoStringResource
 
 @Composable
 internal fun TempoAdjustmentControl(
@@ -93,9 +95,9 @@ internal fun TempoAdjustmentControl(
 
 @Composable
 private fun tempoLabel(offset: TempoOffset): String = when (offset) {
-    is TempoOffset.Bpm -> stringResource(
+    is TempoOffset.Bpm -> tempoStringResource(
         R.string.player_tempo_adjustment_bpm,
-        signedValue(offset.value),
+        signedValue(LocalTempoUnit.current.fromBpm(offset.value.toDouble()).toFloat()),
     )
     is TempoOffset.Percent -> stringResource(
         R.string.player_tempo_adjustment_percent,
@@ -104,4 +106,4 @@ private fun tempoLabel(offset: TempoOffset): String = when (offset) {
 }
 
 private fun signedValue(value: Float): String =
-    formatBpm(value.toDouble()).let { if (value > 0f) "+$it" else it }
+    formatBpm(value.toDouble()).let { if (value > 0f && it != "0") "+$it" else it }

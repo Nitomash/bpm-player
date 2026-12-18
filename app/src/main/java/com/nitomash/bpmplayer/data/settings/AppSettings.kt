@@ -7,6 +7,7 @@ import com.nitomash.bpmplayer.domain.playlist.PlaylistOrder
 
 data class AppSettings(
     val schemaVersion: Int = SCHEMA_VERSION,
+    val tempoInBars: Boolean = false,
     val detectorMinBpm: Double = PcmBpmDetector.DEFAULT_MIN_BPM,
     val detectorMaxBpm: Double = PcmBpmDetector.DEFAULT_MAX_BPM,
     val playlistListSort: PlaylistListSort = PlaylistListSort.DATE_MODIFIED,

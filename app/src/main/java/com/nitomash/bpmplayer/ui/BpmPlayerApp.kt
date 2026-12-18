@@ -24,6 +24,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,6 +47,9 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.nitomash.bpmplayer.R
 import com.nitomash.bpmplayer.data.testing.TesterBeacon
+import com.nitomash.bpmplayer.domain.tempo.TempoUnit
+import com.nitomash.bpmplayer.ui.common.LocalTempoUnit
+import com.nitomash.bpmplayer.ui.common.LoadingPlaceholder
 import com.nitomash.bpmplayer.ui.about.ABOUT_ROUTE
 import com.nitomash.bpmplayer.ui.about.AboutScreen
 import com.nitomash.bpmplayer.ui.editor.MassBpmScreen
@@ -85,6 +89,8 @@ fun BpmPlayerApp(
     val navController = rememberNavController()
     val playerViewModel: PlayerViewModel = hiltViewModel()
     val betaIntroViewModel: BetaIntroViewModel = hiltViewModel()
+    val appSettingsViewModel: SettingsViewModel = hiltViewModel()
+    val appSettings by appSettingsViewModel.settings.collectAsStateWithLifecycle()
     var leavePlaylists by remember { mutableStateOf<(() -> Unit)?>(null) }
     var pendingPlaylistId by rememberSaveable { mutableStateOf<Long?>(null) }
     var pendingGeneratedPlaylist by rememberSaveable { mutableStateOf(false) }
@@ -158,6 +164,12 @@ fun BpmPlayerApp(
         )
     }
 
+    val loadedSettings = appSettings
+    if (loadedSettings == null) {
+        LoadingPlaceholder(modifier = Modifier.fillMaxSize())
+        return
+    }
+    CompositionLocalProvider(LocalTempoUnit provides if (loadedSettings.tempoInBars) TempoUnit.BARS else TempoUnit.BPM) {
     NavHost(
         navController = navController,
         startDestination = TopLevelDestination.LIBRARY.route,
@@ -311,6 +323,7 @@ fun BpmPlayerApp(
                     settings = settings,
                     linkHandlingAllowed = linkHandlingAllowed,
                     onDetectorRangeChange = settingsViewModel::setDetectorRange,
+                    onTempoInBarsChange = { enabled -> settingsViewModel.update { it.copy(tempoInBars = enabled) } },
                     onOpenLinkHandlingSettings = onOpenLinkHandlingSettings,
                     onDetectorRangeReset = settingsViewModel::markDetectorRangeReset,
                     onBack = { if (entry.isForeground() && entry === navController.currentBackStackEntry && entry.savedStateHandle.get<Boolean>("popped") != true) { entry.savedStateHandle["popped"] = true; navController.popBackStack() } },
@@ -356,6 +369,7 @@ fun BpmPlayerApp(
                 }
             }
         }
+    }
 }
 
 @Composable

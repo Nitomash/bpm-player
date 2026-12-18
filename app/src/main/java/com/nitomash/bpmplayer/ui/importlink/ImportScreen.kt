@@ -65,6 +65,7 @@ import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nitomash.bpmplayer.R
+import com.nitomash.bpmplayer.ui.common.tempoStringResource
 import com.nitomash.bpmplayer.data.db.entity.FolderEntity
 import com.nitomash.bpmplayer.data.music.collectionDisplayPath
 import com.nitomash.bpmplayer.domain.linkimport.ImportJobState
@@ -640,7 +641,7 @@ private fun ImportDetails(content: @Composable () -> Unit) {
 @Composable
 private fun ImportResultText(count: Int, hasAudio: Boolean?, hasBpmmeta: Boolean) {
     if (hasAudio != false) Text(pluralStringResource(R.plurals.import_added_tracks, count, count))
-    if (hasBpmmeta) Text(stringResource(R.string.import_bpmmeta_added))
+    if (hasBpmmeta) Text(tempoStringResource(R.string.import_bpmmeta_added))
 }
 
 @Composable

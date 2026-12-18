@@ -24,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,6 +37,9 @@ import androidx.compose.ui.unit.dp
 import com.nitomash.bpmplayer.R
 import com.nitomash.bpmplayer.data.bpm.PcmBpmDetector
 import com.nitomash.bpmplayer.data.settings.AppSettings
+import com.nitomash.bpmplayer.domain.tempo.TempoInput
+import com.nitomash.bpmplayer.ui.common.LocalTempoUnit
+import com.nitomash.bpmplayer.ui.common.tempoStringResource
 import com.nitomash.bpmplayer.ui.common.LoadingPlaceholder
 
 const val SETTINGS_ROUTE = "settings"
@@ -46,16 +50,22 @@ fun SettingsScreen(
     settings: AppSettings?,
     linkHandlingAllowed: Boolean,
     onDetectorRangeChange: (Double, Double) -> Unit,
+    onTempoInBarsChange: (Boolean) -> Unit,
     onOpenLinkHandlingSettings: () -> Unit,
     onDetectorRangeReset: () -> Unit = {},
     onBack: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    var minText by remember(settings?.detectorMinBpm) {
-        mutableStateOf((settings?.detectorMinBpm ?: PcmBpmDetector.DEFAULT_MIN_BPM).toInt().toString())
+    val unit = LocalTempoUnit.current
+    var minInput by remember(settings?.detectorMinBpm) {
+        mutableStateOf(TempoInput.fromBpm(settings?.detectorMinBpm ?: PcmBpmDetector.DEFAULT_MIN_BPM, unit))
     }
-    var maxText by remember(settings?.detectorMaxBpm) {
-        mutableStateOf((settings?.detectorMaxBpm ?: PcmBpmDetector.DEFAULT_MAX_BPM).toInt().toString())
+    var maxInput by remember(settings?.detectorMaxBpm) {
+        mutableStateOf(TempoInput.fromBpm(settings?.detectorMaxBpm ?: PcmBpmDetector.DEFAULT_MAX_BPM, unit))
+    }
+    LaunchedEffect(unit) {
+        minInput = minInput.inUnit(unit)
+        maxInput = maxInput.inUnit(unit)
     }
     var minError by remember { mutableStateOf(false) }
     var maxError by remember { mutableStateOf(false) }
@@ -63,12 +73,13 @@ fun SettingsScreen(
 
     fun save() {
         if (settings == null) return
-        val form = parseDetectorRangeForm(minText, maxText)
-        minError = form.minError
-        maxError = form.maxError
-        rangeError = form.rangeError
-        val range = form.bpmRange ?: return
-        onDetectorRangeChange(range.first, range.second)
+        val min = minInput.bpm
+        val max = maxInput.bpm
+        minError = min == null || min !in AppSettings.BPM_LIMIT_MIN..AppSettings.BPM_LIMIT_MAX || minInput.text.toIntOrNull() == null
+        maxError = max == null || max !in AppSettings.BPM_LIMIT_MIN..AppSettings.BPM_LIMIT_MAX || maxInput.text.toIntOrNull() == null
+        rangeError = !minError && !maxError && min!! >= max!!
+        if (minError || maxError || rangeError) return
+        onDetectorRangeChange(min!!, max!!)
         onBack()
     }
 
@@ -120,6 +131,10 @@ fun SettingsScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.settings_tempo_in_bars), modifier = Modifier.weight(1f))
+                Switch(checked = settings.tempoInBars, onCheckedChange = onTempoInBarsChange)
+            }
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -156,7 +171,7 @@ fun SettingsScreen(
                 }
             }
             Text(
-                text = stringResource(R.string.settings_detector_section),
+                text = tempoStringResource(R.string.settings_detector_section),
                 style = MaterialTheme.typography.titleMedium,
             )
             Text(
@@ -170,17 +185,17 @@ fun SettingsScreen(
                 verticalAlignment = Alignment.Top,
             ) {
                 OutlinedTextField(
-                    value = minText,
+                    value = minInput.text,
                     onValueChange = {
-                        minText = it
+                        minInput = minInput.edit(it, unit)
                         minError = false
                         rangeError = false
                     },
-                    label = { Text(stringResource(R.string.settings_min_bpm)) },
+                    label = { Text(tempoStringResource(R.string.settings_min_bpm)) },
                     isError = minError,
                     supportingText = {
                         if (minError) {
-                            Text(stringResource(R.string.settings_bpm_error))
+                            Text(tempoStringResource(R.string.settings_bpm_error))
                         }
                     },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -188,17 +203,17 @@ fun SettingsScreen(
                     modifier = Modifier.weight(1f),
                 )
                 OutlinedTextField(
-                    value = maxText,
+                    value = maxInput.text,
                     onValueChange = {
-                        maxText = it
+                        maxInput = maxInput.edit(it, unit)
                         maxError = false
                         rangeError = false
                     },
-                    label = { Text(stringResource(R.string.settings_max_bpm)) },
+                    label = { Text(tempoStringResource(R.string.settings_max_bpm)) },
                     isError = maxError,
                     supportingText = {
                         if (maxError) {
-                            Text(stringResource(R.string.settings_bpm_error))
+                            Text(tempoStringResource(R.string.settings_bpm_error))
                         }
                     },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -208,7 +223,7 @@ fun SettingsScreen(
             }
             if (rangeError) {
                 Text(
-                    text = stringResource(R.string.settings_range_error),
+                    text = tempoStringResource(R.string.settings_range_error),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.error,
                 )
@@ -221,8 +236,8 @@ fun SettingsScreen(
                 TextButton(
                     onClick = {
                         onDetectorRangeReset()
-                        minText = PcmBpmDetector.DEFAULT_MIN_BPM.toInt().toString()
-                        maxText = PcmBpmDetector.DEFAULT_MAX_BPM.toInt().toString()
+                        minInput = TempoInput.fromBpm(PcmBpmDetector.DEFAULT_MIN_BPM, unit)
+                        maxInput = TempoInput.fromBpm(PcmBpmDetector.DEFAULT_MAX_BPM, unit)
                         minError = false
                         maxError = false
                         rangeError = false

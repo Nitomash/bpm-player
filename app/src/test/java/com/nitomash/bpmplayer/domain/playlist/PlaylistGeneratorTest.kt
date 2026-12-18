@@ -4,8 +4,22 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.random.Random
+import com.nitomash.bpmplayer.domain.tempo.TempoUnit
 
 class PlaylistGeneratorTest {
+
+    @Test
+    fun `bar range compares precise bpm rather than rounded display`() {
+        val candidates = listOf(track(1, 124.0), track(2, 125.6), track(3, 128.0))
+        val result = PlaylistGenerator.generate(
+            candidates,
+            TempoUnit.BARS.toBpm(30.0),
+            TempoUnit.BARS.toBpm(31.0),
+            null,
+            PlaylistOrder.ASCENDING,
+        )
+        assertEquals(listOf(1L), result.map { it.trackId })
+    }
 
     private fun track(id: Long, bpm: Double) = PlaylistTrack(id, bpm)
 

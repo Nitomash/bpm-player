@@ -48,6 +48,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.nitomash.bpmplayer.R
+import com.nitomash.bpmplayer.ui.common.tempoStringResource
 import com.nitomash.bpmplayer.ui.common.LoadingPlaceholder
 import com.nitomash.bpmplayer.ui.common.TrackRow
 
@@ -101,7 +102,7 @@ fun MassBpmScreen(
             TopAppBar(
                 title = {
                     Text(
-                        text = stringResource(R.string.mass_title),
+                        text = tempoStringResource(R.string.mass_title),
                         style = MaterialTheme.typography.titleLarge,
                     )
                 },
@@ -246,7 +247,7 @@ fun MassBpmScreen(
             onDismissRequest = viewModel::clearSaveError,
             title = { Text(stringResource(R.string.mass_save_error_title)) },
             text = {
-                Text(if (saveError == "conflict") stringResource(R.string.mass_conflict_detail, conflicts.joinToString(", ")) else stringResource(R.string.mass_save_error))
+                Text(if (saveError == "conflict") tempoStringResource(R.string.mass_conflict_detail, conflicts.joinToString(", ")) else stringResource(R.string.mass_save_error))
             },
             confirmButton = {
                 if (saveError == "conflict") {
@@ -263,8 +264,8 @@ fun MassBpmScreen(
     if (notificationsDenied) {
         AlertDialog(
             onDismissRequest = { notificationsDenied = false },
-            title = { Text(stringResource(R.string.mass_notification_title)) },
-            text = { Text(stringResource(R.string.mass_notification_denied)) },
+            title = { Text(tempoStringResource(R.string.mass_notification_title)) },
+            text = { Text(tempoStringResource(R.string.mass_notification_denied)) },
             confirmButton = { TextButton(onClick = { notificationsDenied = false }) { Text(stringResource(R.string.mass_discard_stay)) } },
         )
     }

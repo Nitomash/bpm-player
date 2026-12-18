@@ -25,7 +25,7 @@ import com.nitomash.bpmplayer.domain.playlist.PlaylistGenerator
 import com.nitomash.bpmplayer.domain.playlist.PlaylistNameSpec
 import com.nitomash.bpmplayer.domain.playlist.PlaylistOrder
 import com.nitomash.bpmplayer.domain.playlist.PlaylistTrack
-import com.nitomash.bpmplayer.ui.editor.formatBpm
+import com.nitomash.bpmplayer.domain.tempo.TempoUnit
 import com.nitomash.bpmplayer.domain.linkimport.AppLibraryRootRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -122,6 +122,7 @@ class GeneratorViewModel @Inject constructor(
         playlistIds: Set<Long>,
         minText: String,
         maxText: String,
+        unit: TempoUnit = TempoUnit.BPM,
         countText: String,
         order: PlaylistOrder,
     ) {
@@ -178,7 +179,7 @@ class GeneratorViewModel @Inject constructor(
                 testerProgress.mark(TesterBeacon.GENERATOR_GENERATED)
                 generatedPlaylistStore.putResult(
                     GeneratedPlaylist(
-                        name = renderPlaylistName(spec, order),
+                        name = renderPlaylistName(spec, order, unit),
                         tracks = selectedTracks,
                     ),
                 )
@@ -244,16 +245,16 @@ class GeneratorViewModel @Inject constructor(
         viewModelScope.launch { testerProgress.mark(TesterBeacon.GENERATOR_RESULT_PLAY_FROM_TRACK) }
     }
 
-    private fun renderPlaylistName(spec: PlaylistNameSpec, order: PlaylistOrder): String {
+    private fun renderPlaylistName(spec: PlaylistNameSpec, order: PlaylistOrder, unit: TempoUnit): String {
         val range = when {
             spec.minBpm != null && spec.maxBpm != null -> context.getString(
-                R.string.playlist_name_range_both,
-                formatBpm(spec.minBpm),
-                formatBpm(spec.maxBpm),
+                if (unit == TempoUnit.BARS) R.string.bars_name_range_both else R.string.playlist_name_range_both,
+                unit.format(spec.minBpm),
+                unit.format(spec.maxBpm),
             )
-            spec.minBpm != null -> context.getString(R.string.playlist_name_range_min, formatBpm(spec.minBpm))
-            spec.maxBpm != null -> context.getString(R.string.playlist_name_range_max, formatBpm(spec.maxBpm))
-            else -> context.getString(R.string.playlist_name_range_any)
+            spec.minBpm != null -> context.getString(if (unit == TempoUnit.BARS) R.string.bars_name_range_min else R.string.playlist_name_range_min, unit.format(spec.minBpm))
+            spec.maxBpm != null -> context.getString(if (unit == TempoUnit.BARS) R.string.bars_name_range_max else R.string.playlist_name_range_max, unit.format(spec.maxBpm))
+            else -> context.getString(if (unit == TempoUnit.BARS) R.string.bars_name_range_any else R.string.playlist_name_range_any)
         }
         val orderLabel = context.getString(playlistOrderLabelRes(order))
         val createdAt = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date())

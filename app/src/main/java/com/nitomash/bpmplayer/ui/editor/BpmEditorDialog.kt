@@ -37,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,9 +50,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.nitomash.bpmplayer.R
 import com.nitomash.bpmplayer.data.bpm.BpmDetectionFailure
-import com.nitomash.bpmplayer.data.bpm.TapBpmDetector
+import com.nitomash.bpmplayer.data.bpm.TapTempoDetector
 import com.nitomash.bpmplayer.data.db.entity.BpmSource
 import com.nitomash.bpmplayer.data.db.entity.TrackEntity
+import com.nitomash.bpmplayer.ui.common.LocalTempoUnit
+import com.nitomash.bpmplayer.ui.common.tempoStringResource
 import com.nitomash.bpmplayer.ui.library.AutoDetectUiState
 import kotlinx.coroutines.delay
 
@@ -70,19 +73,25 @@ fun BpmEditorDialog(
     onDismiss: () -> Unit,
     onTapUsed: () -> Unit = {},
 ) {
-    val detector = remember(track.id) { TapBpmDetector() }
+    val unit = LocalTempoUnit.current
+    val detector = remember(track.id, unit) { TapTempoDetector(unit) }
     var bpm by remember(track.id) { mutableStateOf(track.bpm) }
-    var manualText by remember(track.id) { mutableStateOf(track.bpm?.let(::formatBpm) ?: "") }
+    var manualText by remember(track.id) { mutableStateOf(track.bpm?.let(unit::format) ?: "") }
     var tapCount by remember(track.id) { mutableIntStateOf(0) }
     var source by remember(track.id) {
         mutableStateOf(track.bpmSource ?: if (track.bpm != null) BpmSource.TAP else null)
     }
     var showDetectHint by remember { mutableStateOf(false) }
 
+    LaunchedEffect(unit) {
+        tapCount = 0
+        if (bpm != null) manualText = unit.format(bpm!!)
+    }
+
     LaunchedEffect(autoDetectState) {
         if (autoDetectState is AutoDetectUiState.Detected) {
             bpm = autoDetectState.bpm
-            manualText = formatBpm(autoDetectState.bpm)
+            manualText = unit.format(autoDetectState.bpm)
             source = BpmSource.AUTO
         }
         if (autoDetectState is AutoDetectUiState.Failed &&
@@ -131,7 +140,7 @@ fun BpmEditorDialog(
                 }
 
                 Text(
-                    text = stringResource(R.string.editor_bpm_value, formatBpmOrDefault(bpm)),
+                    text = tempoStringResource(R.string.editor_bpm_value, bpm?.let(unit::format) ?: "—"),
                     style = MaterialTheme.typography.headlineLarge,
                     modifier = Modifier.padding(top = 8.dp),
                 )
@@ -144,10 +153,10 @@ fun BpmEditorDialog(
                 TapTempoArea(
                     onTap = { timestampMs ->
                         onTapUsed()
-                        source = BpmSource.TAP
                         detector.tap(timestampMs)?.let { result ->
-                            bpm = result.toDouble()
-                            manualText = formatBpm(result.toDouble())
+                            bpm = result
+                            manualText = unit.format(bpm!!)
+                            source = BpmSource.TAP
                         }
                         tapCount = detector.tapCount
                     },
@@ -158,7 +167,7 @@ fun BpmEditorDialog(
                 )
 
                 Text(
-                    text = stringResource(R.string.editor_tap_hint),
+                    text = tempoStringResource(R.string.editor_tap_hint),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 8.dp),
@@ -170,10 +179,10 @@ fun BpmEditorDialog(
                     value = manualText,
                     onValueChange = { input ->
                         manualText = input
-                        bpm = parseBpm(input)?.toDouble()
+                        bpm = parseBpm(input)?.toDouble()?.let(unit::toBpm)
                         source = BpmSource.MANUAL
                     },
-                    label = { Text(stringResource(R.string.editor_manual_label)) },
+                    label = { Text(tempoStringResource(R.string.editor_manual_label)) },
                     isError = manualText.isNotEmpty() && bpm == null,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
@@ -192,13 +201,13 @@ fun BpmEditorDialog(
                             onClick = onAutoDetect,
                             modifier = Modifier.weight(1f),
                         ) {
-                            Text(stringResource(R.string.editor_detect_label))
+                            Text(tempoStringResource(R.string.editor_detect_label))
                         }
                         Box {
                             IconButton(onClick = { showDetectHint = true }) {
                                 Icon(
                                     imageVector = Icons.Filled.Info,
-                                    contentDescription = stringResource(R.string.editor_detect_hint_cd),
+                                    contentDescription = tempoStringResource(R.string.editor_detect_hint_cd),
                                 )
                             }
                             DropdownMenu(
@@ -206,7 +215,7 @@ fun BpmEditorDialog(
                                 onDismissRequest = { showDetectHint = false },
                             ) {
                                 Text(
-                                    text = stringResource(R.string.editor_detect_hint),
+                                    text = tempoStringResource(R.string.editor_detect_hint),
                                     style = MaterialTheme.typography.bodyMedium,
                                     modifier = Modifier
                                         .widthIn(max = 320.dp)
@@ -226,7 +235,7 @@ fun BpmEditorDialog(
                             strokeWidth = 2.dp,
                         )
                         Text(
-                            text = stringResource(R.string.editor_detect_running),
+                            text = tempoStringResource(R.string.editor_detect_running),
                             style = MaterialTheme.typography.bodyMedium,
                             modifier = Modifier.padding(start = 8.dp),
                         )
@@ -236,7 +245,7 @@ fun BpmEditorDialog(
                         }
                     }
                     is AutoDetectUiState.Detected -> Text(
-                        text = stringResource(R.string.editor_detect_done, formatBpm(autoDetectState.bpm)),
+                        text = stringResource(R.string.editor_detect_done, unit.format(autoDetectState.bpm)),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.padding(top = 8.dp),
@@ -276,12 +285,13 @@ private fun TapTempoArea(
     onTap: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val currentOnTap by rememberUpdatedState(onTap)
     Box(
         modifier = modifier
             .pointerInput(Unit) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
-                        .also { down -> onTap(down.uptimeMillis) }
+                        .also { down -> currentOnTap(down.uptimeMillis) }
                     waitForUpOrCancellation()
                 }
             }
@@ -299,8 +309,6 @@ private fun TapTempoArea(
         )
     }
 }
-
-private fun formatBpmOrDefault(bpm: Double?): String = bpm?.let(::formatBpm) ?: "—"
 
 private fun detectErrorText(reason: BpmDetectionFailure): Int = when (reason) {
     BpmDetectionFailure.SOURCE_UNAVAILABLE -> R.string.editor_detect_error_source

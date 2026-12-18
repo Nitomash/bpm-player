@@ -23,7 +23,6 @@ import androidx.compose.ui.unit.dp
 import com.nitomash.bpmplayer.R
 import com.nitomash.bpmplayer.data.db.entity.BpmSource
 import com.nitomash.bpmplayer.ui.editor.bpmSourceLabel
-import com.nitomash.bpmplayer.ui.editor.formatBpm
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -78,13 +77,13 @@ fun TrackRow(
             )
             Text(
                 text = when {
-                    bpm == null -> stringResource(R.string.bpm_unknown)
-                    bpmSource != null -> stringResource(
+                    bpm == null -> tempoStringResource(R.string.bpm_unknown)
+                    bpmSource != null -> tempoStringResource(
                         R.string.bpm_value_source,
-                        formatBpm(bpm),
+                        LocalTempoUnit.current.format(bpm),
                         stringResource(bpmSourceLabel(bpmSource)),
                     )
-                    else -> stringResource(R.string.bpm_value, formatBpm(bpm))
+                    else -> tempoStringResource(R.string.bpm_value, LocalTempoUnit.current.format(bpm))
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

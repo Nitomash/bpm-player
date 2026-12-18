@@ -72,7 +72,8 @@ import com.nitomash.bpmplayer.data.playlist.PlaylistSummary
 import com.nitomash.bpmplayer.ui.common.AddToPlaylistDropdown
 import com.nitomash.bpmplayer.ui.common.LoadingPlaceholder
 import com.nitomash.bpmplayer.ui.editor.BpmEditorDialog
-import com.nitomash.bpmplayer.ui.editor.formatBpm
+import com.nitomash.bpmplayer.ui.common.LocalTempoUnit
+import com.nitomash.bpmplayer.ui.common.tempoStringResource
 import com.nitomash.bpmplayer.ui.library.BpmEditorViewModel
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -214,8 +215,8 @@ fun PlayerScreen(
                             }
                             Text(
                                 text = displayedBpm?.let { value ->
-                                    stringResource(R.string.bpm_value, formatBpm(value))
-                                } ?: stringResource(R.string.bpm_unknown),
+                                    tempoStringResource(R.string.bpm_value, LocalTempoUnit.current.format(value))
+                                } ?: tempoStringResource(R.string.bpm_unknown),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(top = 2.dp),
@@ -252,7 +253,7 @@ fun PlayerScreen(
                                     onDismissRequest = { moreMenuOpen = false },
                                 ) {
                                     DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.player_edit_bpm)) },
+                                        text = { Text(tempoStringResource(R.string.player_edit_bpm)) },
                                         enabled = !isTempoAdjusted,
                                         onClick = {
                                             moreMenuOpen = false

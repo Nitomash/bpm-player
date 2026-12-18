@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nitomash.bpmplayer.R
+import com.nitomash.bpmplayer.ui.common.tempoStringResource
 import com.nitomash.bpmplayer.data.db.entity.TrackEntity
 import com.nitomash.bpmplayer.data.playlist.PlaylistTrackSort
 import com.nitomash.bpmplayer.ui.common.ConfirmDialog
@@ -203,7 +204,7 @@ fun PlaylistDetailScreen(
                                 ) {
                                     PlaylistTrackSort.entries.forEach { option ->
                                         DropdownMenuItem(
-                                            text = { Text(stringResource(playlistTrackSortLabelRes(option))) },
+                                            text = { Text(tempoStringResource(playlistTrackSortLabelRes(option))) },
                                             onClick = {
                                                 sortMenuOpen = false
                                                 viewModel.setSort(option)

@@ -78,6 +78,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nitomash.bpmplayer.R
+import com.nitomash.bpmplayer.ui.common.tempoStringResource
 import com.nitomash.bpmplayer.data.db.entity.FolderEntity
 import com.nitomash.bpmplayer.data.db.entity.FolderKind
 import com.nitomash.bpmplayer.data.db.entity.TrackEntity
@@ -330,7 +331,7 @@ fun LibraryScreen(
                         onDismissRequest = { moreMenuOpen = false },
                     ) {
                         if (selectionMode) {
-                            DropdownMenuItem(text = { Text(stringResource(R.string.library_detect_bpm)) }, enabled = selectedIds.isNotEmpty(), onClick = { moreMenuOpen = false; val ids = selectedIds; requestMassBpm { onOpenSelectedMassBpm(ids) } })
+                            DropdownMenuItem(text = { Text(tempoStringResource(R.string.library_detect_bpm)) }, enabled = selectedIds.isNotEmpty(), onClick = { moreMenuOpen = false; val ids = selectedIds; requestMassBpm { onOpenSelectedMassBpm(ids) } })
                             DropdownMenuItem(text = { Text(stringResource(R.string.library_selection_play)) }, enabled = selectedIds.isNotEmpty(), onClick = { moreMenuOpen = false; viewModel.playSelected() })
                             DropdownMenuItem(text = { Text(stringResource(R.string.library_selection_save)) }, enabled = selectedIds.isNotEmpty(), onClick = { moreMenuOpen = false; playlistName = ""; saveSelectionDialog = true })
                             DropdownMenuItem(text = { Text(stringResource(R.string.player_add_to_playlist)) }, enabled = selectedIds.isNotEmpty(), onClick = { moreMenuOpen = false; selectionPlaylistPicker = true })
@@ -342,7 +343,7 @@ fun LibraryScreen(
                             }
                         } else {
                         DropdownMenuItem(
-                            text = { Text(stringResource(R.string.library_mass_bpm)) },
+                            text = { Text(tempoStringResource(R.string.library_mass_bpm)) },
                             onClick = {
                                 moreMenuOpen = false
                                 requestMassBpm {
@@ -743,12 +744,12 @@ fun LibraryScreen(
                 Column(modifier = Modifier.padding(top = 16.dp, bottom = 8.dp)) {
                     Column(modifier = Modifier.padding(horizontal = 24.dp)) {
                         Text(
-                            text = stringResource(R.string.library_bpm_prompt_title),
+                            text = tempoStringResource(R.string.library_bpm_prompt_title),
                             style = MaterialTheme.typography.titleLarge,
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = stringResource(R.string.library_bpm_prompt_message, args.count),
+                            text = tempoStringResource(R.string.library_bpm_prompt_message, args.count),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -804,7 +805,7 @@ fun LibraryScreen(
     if (showExistingMassBpm) {
         AlertDialog(
             onDismissRequest = { showExistingMassBpm = false },
-            title = { Text(stringResource(R.string.mass_existing_title)) },
+            title = { Text(tempoStringResource(R.string.mass_existing_title)) },
             text = { Text(stringResource(R.string.mass_existing_message)) },
             confirmButton = {
                 TextButton(onClick = {
@@ -956,7 +957,7 @@ private fun FolderHeader(
                     },
                 )
                 DropdownMenuItem(
-                    text = { Text(stringResource(R.string.library_sort_by_bpm)) },
+                    text = { Text(tempoStringResource(R.string.library_sort_by_bpm)) },
                     onClick = {
                         onSortChange(TrackSort.BY_BPM)
                         sortMenuOpen = false
@@ -1003,7 +1004,7 @@ private fun FolderHeader(
                     )
                 }
                 DropdownMenuItem(
-                    text = { Text(stringResource(R.string.library_detect_bpm)) },
+                    text = { Text(tempoStringResource(R.string.library_detect_bpm)) },
                     enabled = folder.rootUri.startsWith("content://"),
                     onClick = {
                         actionsMenuOpen = false

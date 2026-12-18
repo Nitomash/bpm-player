@@ -14,6 +14,10 @@ class TapBpmDetector(
     val tapCount: Int get() = taps
 
     fun tap(timestampMs: Long): Int? {
+        return tapPrecise(timestampMs)?.roundToInt()
+    }
+
+    fun tapPrecise(timestampMs: Long): Double? {
         val previous = lastTapMs
         if (previous != null && timestampMs - previous > seriesGapMs) {
             intervals.clear()
@@ -26,16 +30,18 @@ class TapBpmDetector(
         taps++
         if (previous == null) return null
         val interval = (timestampMs - previous).toDouble()
-        if (interval < minIntervalMs) return currentBpm()
+        if (interval < minIntervalMs) return currentPrecise()
         intervals.addLast(interval)
-        return currentBpm()
+        return currentPrecise()
     }
 
-    fun currentBpm(): Int? {
+    fun currentBpm(): Int? = currentPrecise()?.roundToInt()
+
+    fun currentPrecise(): Double? {
         if (intervals.isEmpty()) return null
         var period = if (intervals.size == 1) intervals.first() else meanNormalized(intervals.median())
         period = meanNormalized(period)
-        return (60000.0 / period).roundToInt()
+        return 60000.0 / period
     }
 
     private fun ArrayDeque<Double>.median(): Double {

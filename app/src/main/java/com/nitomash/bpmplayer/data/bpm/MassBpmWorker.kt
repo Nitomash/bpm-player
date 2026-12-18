@@ -19,6 +19,7 @@ import com.nitomash.bpmplayer.MainActivity
 import com.nitomash.bpmplayer.R
 import com.nitomash.bpmplayer.data.db.BpmDatabase
 import com.nitomash.bpmplayer.data.db.entity.BpmSource
+import com.nitomash.bpmplayer.data.settings.SettingsRepository
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -36,7 +37,10 @@ import javax.inject.Singleton
 import kotlin.math.min
 
 @Singleton
-class MassBpmNotifier @Inject constructor(@ApplicationContext private val context: Context) {
+class MassBpmNotifier @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val settingsRepository: SettingsRepository,
+) {
     private val manager = context.getSystemService(NotificationManager::class.java)
     private var visible = false
 
@@ -46,7 +50,7 @@ class MassBpmNotifier @Inject constructor(@ApplicationContext private val contex
         if (value) manager.cancel(DONE_ID)
     }
 
-    private fun notification(id: String, done: Boolean, progress: Int, total: Int) =
+    private fun notification(id: String, done: Boolean, progress: Int, total: Int, bars: Boolean) =
         NotificationCompat.Builder(context, CHANNEL).apply {
             val intent = Intent(context, MainActivity::class.java).apply {
                 action = ACTION_OPEN
@@ -54,7 +58,11 @@ class MassBpmNotifier @Inject constructor(@ApplicationContext private val contex
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             }
             setSmallIcon(R.drawable.ic_bpm_processing)
-            setContentTitle(context.getString(if (done) R.string.mass_notification_done else R.string.mass_notification_title))
+            setContentTitle(context.getString(if (bars) {
+                if (done) R.string.bars_notification_done else R.string.bars_detection
+            } else {
+                if (done) R.string.mass_notification_done else R.string.mass_notification_title
+            }))
             setContentText(context.getString(if (done) R.string.mass_notification_review else R.string.mass_notification_progress, progress, total))
             setContentIntent(PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
             setAutoCancel(done)
@@ -63,24 +71,27 @@ class MassBpmNotifier @Inject constructor(@ApplicationContext private val contex
             if (!done) setProgress(total, progress, total == 0)
         }.build()
 
-    private fun channel() {
-        manager.createNotificationChannel(NotificationChannel(CHANNEL, context.getString(R.string.mass_notification_title), NotificationManager.IMPORTANCE_LOW))
+    private fun channel(bars: Boolean) {
+        manager.createNotificationChannel(NotificationChannel(CHANNEL, context.getString(if (bars) R.string.bars_detection else R.string.mass_notification_title), NotificationManager.IMPORTANCE_LOW))
     }
 
-    fun foreground(id: String, progress: Int, total: Int): ForegroundInfo {
-        channel()
-        val notification = notification(id, false, progress, total)
+    suspend fun foreground(id: String, progress: Int, total: Int): ForegroundInfo {
+        val bars = settingsRepository.current().tempoInBars
+        channel(bars)
+        val notification = notification(id, false, progress, total, bars)
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ForegroundInfo(FOREGROUND_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         } else ForegroundInfo(FOREGROUND_ID, notification)
     }
 
-    @Synchronized
-    fun completed(id: String) {
-        if (visible) return
-        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
-        channel()
-        manager.notify(DONE_ID, notification(id, true, 0, 0))
+    suspend fun completed(id: String) {
+        val bars = settingsRepository.current().tempoInBars
+        synchronized(this) {
+            if (visible) return
+            if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+            channel(bars)
+            manager.notify(DONE_ID, notification(id, true, 0, 0, bars))
+        }
     }
 
     fun clear() = manager.cancel(DONE_ID)

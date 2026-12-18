@@ -17,6 +17,16 @@ import org.junit.Test
 class SettingsMapperTest {
 
     @Test
+    fun `tempo unit setting survives a preferences round trip`() {
+        val prefs = mutablePreferencesOf()
+        SettingsMapper.write(prefs, AppSettings(tempoInBars = true, detectorMinBpm = 101.0, detectorMaxBpm = 103.0))
+        val result = SettingsMapper.toSettings(prefs)
+        assertTrue(result.tempoInBars)
+        assertEquals(101.0, result.detectorMinBpm, 0.0)
+        assertEquals(103.0, result.detectorMaxBpm, 0.0)
+    }
+
+    @Test
     fun `empty preferences map to defaults`() {
         assertEquals(AppSettings(), SettingsMapper.toSettings(emptyPreferences()))
     }
