@@ -110,7 +110,28 @@ class TrackIndexTest {
 
         val found = index.query("track 499 marker")
 
-        assertEquals(listOf(499L), found.map { it.id })
+        assertTrue(found.any { it.id == 499L })
+    }
+
+    @Test
+    fun `fuzzy matches preserve input order alongside exact matches`() {
+        val index = buildIndex(listOf(track(1, "Midnight Drive"), track(2, "Midnigt Drive"), track(3, "Dawn")))
+
+        assertEquals(listOf(1L, 2L), index.query("midnight").map { it.id })
+    }
+
+    @Test
+    fun `fuzzy search handles cyrillic typos`() {
+        val index = buildIndex(listOf(track(1, "Вечер в дороге"), track(2, "Утро")))
+
+        assertEquals(listOf(1L), index.query("вечерр").map { it.id })
+    }
+
+    @Test
+    fun `short queries require a substring`() {
+        val index = buildIndex(listOf(track(1, "Sunrise"), track(2, "Moon")))
+
+        assertEquals(emptyList<TrackEntity>(), index.query("sux"))
     }
 
     private fun track(id: Long, title: String) = TrackEntity(
