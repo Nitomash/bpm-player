@@ -34,6 +34,19 @@ class MassBpmConflictsTest {
         assertEquals(listOf(1L, 2L), pendingMassBpmItems(items).map { it.trackId })
     }
 
+    @Test
+    fun `queue follows displayed folder and title order with stable ties`() {
+        val items = listOf(item(1, null, null), item(2, null, null), item(3, null, null), item(4, null, null))
+        val tracks = listOf(
+            track(1, null, null).copy(folderId = 2, title = "A"),
+            track(2, null, null).copy(title = " z"),
+            track(3, null, null).copy(title = "b"),
+            track(4, null, null).copy(title = " B "),
+        )
+        assertEquals(listOf(3L, 4L, 2L, 1L), orderMassBpmItems(items, tracks).map { it.trackId })
+        assertEquals(listOf(3L, 4L, 2L, 1L), sortMassBpmTracks(tracks).map { it.id })
+    }
+
     private fun original(selected: Long, id: Long, bpm: Double?) =
         MassBpmOriginal("session", selected, id, bpm, if (bpm == null) null else BpmSource.AUTO)
 

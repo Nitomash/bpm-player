@@ -149,8 +149,7 @@ class MassBpmViewModel @Inject constructor(
                 val sessionTracks = database.trackDao().getByIds(ids.toList())
                 val tracks = withContext(Dispatchers.Default) {
                     val visible = folderTracks.filter { it.id in ids }.associateBy { it.id }
-                    sessionTracks.map { visible[it.id] ?: it }
-                        .sortedWith(compareBy<TrackEntity> { it.folderId }.thenBy { it.title.trim().lowercase() })
+                    com.nitomash.bpmplayer.data.bpm.sortMassBpmTracks(sessionTracks.map { visible[it.id] ?: it })
                 }
                 trackById.putAll(tracks.associateBy { it.id })
                 baseItems += tracks.map { track ->

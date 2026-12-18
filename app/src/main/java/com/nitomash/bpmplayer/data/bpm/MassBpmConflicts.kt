@@ -18,3 +18,13 @@ fun massBpmOriginalConflicts(before: List<MassBpmOriginal>, now: List<MassBpmOri
 
 fun pendingMassBpmItems(items: List<MassBpmItem>): List<MassBpmItem> =
     items.filter { it.state == "waiting" || it.state == "detecting" }
+
+fun sortMassBpmTracks(tracks: List<TrackEntity>): List<TrackEntity> =
+    tracks.sortedWith(compareBy<TrackEntity> { it.folderId }.thenBy { it.title.trim().lowercase() }.thenBy { it.id })
+
+fun orderMassBpmItems(items: List<MassBpmItem>, tracks: List<TrackEntity>): List<MassBpmItem> {
+    val itemsById = items.associateBy { it.trackId }
+    val ordered = sortMassBpmTracks(tracks).mapNotNull { itemsById[it.id] }
+    val orderedIds = ordered.mapTo(hashSetOf()) { it.trackId }
+    return ordered + items.filter { it.trackId !in orderedIds }
+}
