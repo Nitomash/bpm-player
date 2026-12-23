@@ -1,6 +1,8 @@
 package com.nitomash.bpmplayer.data.player
 
 import android.net.Uri
+import android.app.PendingIntent
+import android.content.Intent
 import android.util.Log
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -14,6 +16,7 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import com.nitomash.bpmplayer.MainActivity
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -62,6 +65,14 @@ class PlaybackService : MediaSessionService() {
         val virtualPlayer = VirtualQueuePlayer(player, playbackSession)
         playbackSession.attachVirtualPlayer(virtualPlayer)
         mediaSession = MediaSession.Builder(this, virtualPlayer)
+            .setSessionActivity(
+                PendingIntent.getActivity(
+                    this,
+                    0,
+                    Intent(this, MainActivity::class.java).setAction(MainActivity.ACTION_OPEN_PLAYER),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                ),
+            )
             .setCallback(
                 object : MediaSession.Callback {
                     override fun onPlaybackResumption(
@@ -103,13 +114,6 @@ class PlaybackService : MediaSessionService() {
         exoPlayer = null
         serviceScope.cancel()
         super.onDestroy()
-    }
-
-    override fun onTaskRemoved(rootIntent: android.content.Intent?) {
-        runCatching { playbackSession.stopPreviewOnFocusLoss() }
-        runCatching { playbackSession.saveResumeState() }
-        stopSelf()
-        super.onTaskRemoved(rootIntent)
     }
 
     companion object {

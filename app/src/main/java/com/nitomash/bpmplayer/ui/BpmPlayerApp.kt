@@ -82,6 +82,8 @@ fun BpmPlayerApp(
     showLinkHandlingHint: Boolean,
     startupHintDismissed: Boolean,
     importHintDismissed: Boolean,
+    openPlayerRequested: Boolean,
+    onPlayerOpened: () -> Unit,
     onOpenLinkHandlingSettings: () -> Unit,
     onDismissStartupHint: () -> Unit,
     onDismissImportHint: () -> Unit,
@@ -168,6 +170,12 @@ fun BpmPlayerApp(
     if (loadedSettings == null) {
         LoadingPlaceholder(modifier = Modifier.fillMaxSize())
         return
+    }
+    LaunchedEffect(openPlayerRequested) {
+        if (openPlayerRequested) {
+            selectTopLevel(TopLevelDestination.PLAYER)
+            onPlayerOpened()
+        }
     }
     CompositionLocalProvider(LocalTempoUnit provides if (loadedSettings.tempoInBars) TempoUnit.BARS else TempoUnit.BPM) {
     NavHost(

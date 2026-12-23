@@ -38,6 +38,7 @@ class MainActivity : ComponentActivity() {
     private var showLinkHandlingHint by mutableStateOf(false)
     private var startupHintDismissedState by mutableStateOf(false)
     private var importHintDismissedState by mutableStateOf(false)
+    private var openPlayerRequested by mutableStateOf(false)
 
     private var startupHintDismissed: Boolean
         get() = startupHintDismissedState
@@ -105,6 +106,8 @@ class MainActivity : ComponentActivity() {
                     showLinkHandlingHint = showLinkHandlingHint,
                     startupHintDismissed = startupHintDismissed,
                     importHintDismissed = importHintDismissed,
+                    openPlayerRequested = openPlayerRequested,
+                    onPlayerOpened = { openPlayerRequested = false },
                     onOpenLinkHandlingSettings = ::openLinkHandlingSettings,
                     onDismissStartupHint = { startupHintDismissed = true },
                     onDismissImportHint = { importHintDismissed = true },
@@ -152,6 +155,10 @@ class MainActivity : ComponentActivity() {
     private fun handleIntent(intent: Intent?) {
         if (intent == null) return
         when (intent.action) {
+            ACTION_OPEN_PLAYER -> {
+                openPlayerRequested = true
+                intent.action = null
+            }
             MassBpmNotifier.ACTION_OPEN -> {
                 intent.getStringExtra(MassBpmNotifier.EXTRA_SESSION)?.let(massBpmNavigation::open)
                 intent.action = null
@@ -178,9 +185,10 @@ class MainActivity : ComponentActivity() {
         startActivity(LinkHandling.settingsIntent(this))
     }
 
-    private companion object {
-        const val LINK_HANDLING_PREFS = "link_handling"
-        const val KEY_STARTUP_HINT_DISMISSED = "startup_hint_dismissed"
-        const val KEY_IMPORT_HINT_DISMISSED = "import_hint_dismissed"
+    companion object {
+        const val ACTION_OPEN_PLAYER = "com.nitomash.bpmplayer.action.OPEN_PLAYER"
+        private const val LINK_HANDLING_PREFS = "link_handling"
+        private const val KEY_STARTUP_HINT_DISMISSED = "startup_hint_dismissed"
+        private const val KEY_IMPORT_HINT_DISMISSED = "import_hint_dismissed"
     }
 }

@@ -23,10 +23,6 @@ class VirtualQueuePlayer(
         val commandsBuilder = state.availableCommands.buildUpon()
         val hasQueue = playbackSession.queueSize.value > 0
         if (hasQueue) {
-            commandsBuilder.add(Player.COMMAND_SEEK_TO_NEXT)
-            commandsBuilder.add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
-            commandsBuilder.add(Player.COMMAND_SEEK_TO_PREVIOUS)
-            commandsBuilder.add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
             commandsBuilder.add(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
             commandsBuilder.add(Player.COMMAND_SEEK_FORWARD)
             commandsBuilder.add(Player.COMMAND_SEEK_BACK)
@@ -38,6 +34,20 @@ class VirtualQueuePlayer(
             commandsBuilder.remove(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
             commandsBuilder.remove(Player.COMMAND_SEEK_FORWARD)
             commandsBuilder.remove(Player.COMMAND_SEEK_BACK)
+        }
+        if (hasQueue && playbackSession.hasNext.value) {
+            commandsBuilder.add(Player.COMMAND_SEEK_TO_NEXT)
+            commandsBuilder.add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+        } else {
+            commandsBuilder.remove(Player.COMMAND_SEEK_TO_NEXT)
+            commandsBuilder.remove(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+        }
+        if (hasQueue && playbackSession.hasPrevious.value) {
+            commandsBuilder.add(Player.COMMAND_SEEK_TO_PREVIOUS)
+            commandsBuilder.add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+        } else {
+            commandsBuilder.remove(Player.COMMAND_SEEK_TO_PREVIOUS)
+            commandsBuilder.remove(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
         }
         val builder = state.buildUpon()
             .setAvailableCommands(commandsBuilder.build())
@@ -62,9 +72,16 @@ class VirtualQueuePlayer(
                 Futures.immediateVoidFuture()
             }
 
-            Player.COMMAND_SEEK_TO_PREVIOUS,
-            Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM,
-            -> {
+            Player.COMMAND_SEEK_TO_PREVIOUS -> {
+                if (wrappedPlayer.currentPosition > 3_000L) {
+                    playbackSession.seekToDefaultPosition()
+                } else {
+                    playbackSession.previous()
+                }
+                Futures.immediateVoidFuture()
+            }
+
+            Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> {
                 playbackSession.previous()
                 Futures.immediateVoidFuture()
             }
